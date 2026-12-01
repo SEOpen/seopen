@@ -21,7 +21,7 @@ Security problems go by email, not an issue: see [SECURITY.md](SECURITY.md).
 
 ## Working on the code
 
-Requirements: Node 24, pnpm 9 and Postgres 17. The README's "Run it with pnpm" section sets up a local copy.
+Requirements: Node 24, pnpm 10 and Postgres 17. The README's "Run it with pnpm" section sets up a local copy.
 
 ```bash
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
