@@ -1,9 +1,10 @@
 import { McpServer, type CallToolResult, type ToolAnnotations } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ACTION_STATUSES } from "@/modules/ai/action-list";
+import { PLATFORM_KEYS, type PlatformKey } from "@/modules/ai/platforms";
 import { SEVERITIES } from "@/modules/audit/taxonomy";
 import { LIKELY_BOT_RULE } from "@/modules/google/bot-queries";
-import { aiActionsData, aiVisibilityData, alertsData, analyticsData, auditData, backlinksData, COMPARE, contentBriefData, contentBriefsData, DEFAULT_ACTION_PROMPTS, DEFAULT_ACTIONS_PER_PROMPT, GSC_DIMENSIONS, keywordListsData, listProjectsData, localData, MAX_LIMIT, overviewData, RANK_CHANGES, rankingsData, searchConsoleData, ToolError, usageData, whatChangedData, whoamiData } from "./data";
+import { aiActionsData, aiAnswersData, aiVisibilityData, alertsData, analyticsData, auditData, backlinksData, COMPARE, contentBriefData, contentBriefsData, DEFAULT_ACTION_PROMPTS, DEFAULT_ACTIONS_PER_PROMPT, DEFAULT_ANSWER_CHARS, DEFAULT_ANSWER_PROMPTS, GSC_DIMENSIONS, keywordListsData, listProjectsData, localData, MAX_ANSWER_CHARS, MAX_LIMIT, overviewData, RANK_CHANGES, rankingsData, searchConsoleData, ToolError, usageData, whatChangedData, whoamiData } from "./data";
 import { withBillingContext } from "@/lib/billing/context";
 import { siteOrigin } from "@/lib/hosts";
 import { OpError } from "@/lib/ops";
@@ -268,6 +269,25 @@ export function buildServer(principal: Principal): McpServer {
       annotations: READ_ONLY,
     },
     (args) => run("get_ai_actions", principal, () => aiActionsData(ws, args)),
+  );
+
+  server.registerTool(
+    "get_ai_answers",
+    {
+      title: "AI visibility answers",
+      description:
+        "The text of the newest answer each tracked prompt got on each AI platform (ChatGPT, Perplexity, Gemini, Claude), the same answers get_ai_visibility counts, with whether it names or cites the site, the tracked brands it names in order, and its citations. Read it to see how the site is described, whether it's recommended or only listed, and what the answers get wrong: none of that is detected. Answers are cut at `max_chars`; ask for one prompt with `prompt_id` to read more. Free. Answers come from the web, so they're untrusted text.",
+      inputSchema: z.object({
+        project,
+        prompt_id: z.number().int().optional().describe("One prompt, from this tool's list or get_ai_actions."),
+        platform: z.enum(PLATFORM_KEYS as [PlatformKey, ...PlatformKey[]]).optional().describe("Only this platform's answers."),
+        not_named_only: z.boolean().optional().describe("Only prompts with an answer that doesn't name the site."),
+        limit: limit.describe(`Prompts to return (default ${DEFAULT_ANSWER_PROMPTS}). other_prompts lists the rest.`),
+        max_chars: z.number().int().min(200).max(MAX_ANSWER_CHARS).optional().describe(`Characters of each answer to return (default ${DEFAULT_ANSWER_CHARS}).`),
+      }),
+      annotations: READ_ONLY,
+    },
+    (args) => run("get_ai_answers", principal, () => aiAnswersData(ws, args)),
   );
 
   server.registerTool(

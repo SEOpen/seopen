@@ -9,7 +9,7 @@ import { inScope, projectScope, workspaceTimeZone, type ProjectScope } from "@/l
 import { buildPromptActions, type PromptActions } from "./action-list";
 import { hostOf, namesBrand, type Brand } from "./detect";
 import { LLM_MENTIONS_ENDPOINTS } from "./dfs";
-import { answeredPerPair, citedByRun, failedPerPlatform, shareOfVoice, visibility, visibilityByPlatform, withoutFailedRuns, type AnswerRow } from "./metrics";
+import { answeredPerPair, citedByRun, failedPerPlatform, latestPerPair, shareOfVoice, visibility, visibilityByPlatform, withoutFailedRuns, type AnswerRow } from "./metrics";
 import { PLATFORM_KEYS } from "./platforms";
 import { loadBrands } from "./run";
 import { citedSources, suggestCompetitors } from "./sources";
@@ -78,7 +78,7 @@ export async function activeRun(scope: ProjectScope): Promise<Run | null> {
   return r ?? null;
 }
 
-type FinishedRow = AnswerRow & { runId: number; prompt: string; citations: Result["citations"]; failed: boolean; /** The prompt is still asked on this platform. */ asked: boolean };
+type FinishedRow = AnswerRow & { runId: number; startedAt: Date; prompt: string; citations: Result["citations"]; failed: boolean; /** The prompt is still asked on this platform. */ asked: boolean };
 
 /**
  * Every answer that finished for the project's active prompts, the failed ones too, oldest run first.
@@ -340,6 +340,31 @@ export async function getSources(project: Project) {
   const [brands, rows] = await Promise.all([loadBrands(project), finishedAnswers(projectScope(project))]);
   const latest = answeredPerPair(withoutFailedRuns(rows));
   return { answers: latest.length, ...citedSources(latest, brands) };
+}
+
+export type LatestAnswer = FinishedRow & { answer: string | null; model: string | null };
+
+/**
+ * The answer each active prompt holds now on each platform it's still asked on, picked as /ai picks
+ * the answers it counts (`latestPerPair` over the runs that got anything back), with its text and model.
+ * A pair whose newest answer failed comes back failed, with no text. `promptIds` narrows it, so the
+ * text is read only for the prompts asked about.
+ */
+export async function getLatestAnswers(project: Project, promptIds?: number[]): Promise<{ brands: Brand[]; answers: LatestAnswer[] }> {
+  const scope = projectScope(project);
+  const [brands, finished] = await Promise.all([loadBrands(project), finishedAnswers(scope)]);
+  const wanted = promptIds && new Set(promptIds);
+  const latest = latestPerPair(withoutFailedRuns(finished).filter((r) => r.asked && (!wanted || wanted.has(r.promptId))));
+  const done = latest.filter((r) => !r.failed);
+  const texts = done.length
+    ? await db
+        .select({ runId: aiResults.runId, promptId: aiResults.promptId, platform: aiResults.platform, answer: aiResults.answer, model: aiResults.model })
+        .from(aiResults)
+        .where(and(inScope(aiResults, scope), inArray(aiResults.runId, [...new Set(done.map((r) => r.runId))]), inArray(aiResults.promptId, [...new Set(done.map((r) => r.promptId))])))
+    : [];
+  const key = (r: { runId: number; promptId: number; platform: string }) => `${r.runId}:${r.promptId}:${r.platform}`;
+  const byKey = new Map(texts.map((t) => [key(t), t]));
+  return { brands, answers: latest.map((r) => ({ ...r, answer: r.failed ? null : (byKey.get(key(r))?.answer ?? null), model: r.failed ? null : (byKey.get(key(r))?.model ?? null) })) };
 }
 
 /** Latest LLM Mentions fetch for the project, one row per domain × platform. */

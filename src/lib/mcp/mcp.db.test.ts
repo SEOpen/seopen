@@ -295,6 +295,7 @@ describe.skipIf(!ready)("MCP endpoint", () => {
         "get_audit_issues",
         "get_ai_visibility",
         "get_ai_actions",
+        "get_ai_answers",
         "get_backlinks",
         "get_keyword_lists",
         "list_content_briefs",
@@ -337,7 +338,7 @@ describe.skipIf(!ready)("MCP endpoint", () => {
   });
 
   describe("isolation", () => {
-    const READS = ["get_overview", "what_changed", "get_rankings", "get_search_console", "get_analytics", "get_audit_issues", "get_ai_visibility", "get_backlinks", "get_keyword_lists", "list_content_briefs", "get_indexing"];
+    const READS = ["get_overview", "what_changed", "get_rankings", "get_search_console", "get_analytics", "get_audit_issues", "get_ai_visibility", "get_ai_answers", "get_backlinks", "get_keyword_lists", "list_content_briefs", "get_indexing"];
 
     it.each(READS)("%s refuses another workspace's project by id or domain", async (tool) => {
       const client = await connect(B.key, "modern");
@@ -1323,6 +1324,70 @@ describe.skipIf(!ready)("MCP endpoint", () => {
       expect(all.find((a) => a.url === gemini)).toMatchObject({ kind: "featured", domain: "shopfinder.example", gemini_redirect: true });
       expect(all.find((a) => a.url === thread)).toMatchObject({ kind: "thread", rule: THREAD_RULE });
       expect(all.filter((a) => a.rule)).toHaveLength(1);
+    });
+
+    it("get_ai_answers gives each prompt's newest answer text per platform, as get_ai_visibility counts them", async () => {
+      const [p] = await db.insert(s.projects).values({ workspaceId: W.ws.id, name: "Brightwick", domain: `answers-${randomUUID()}.example` }).returning();
+      const scope = { workspaceId: W.ws.id, projectId: p.id };
+      const [best, named, retired] = await db
+        .insert(s.aiPrompts)
+        .values([
+          { ...scope, prompt: "best widget shop", platforms: ["chat_gpt", "claude", "gemini"], topic: "widgets" },
+          { ...scope, prompt: "widget repair near me", platforms: ["chat_gpt"] },
+          { ...scope, prompt: "cheap widgets", platforms: ["chat_gpt"], active: false },
+        ])
+        .returning();
+      const [older, latest] = await db
+        .insert(s.aiRuns)
+        .values([
+          { ...scope, status: "done", startedAt: new Date("2026-11-03T15:00:00Z") },
+          { ...scope, status: "done", startedAt: new Date("2026-11-10T15:00:00Z") },
+        ])
+        .returning();
+      const long = `Rivalshop is the usual pick. ${"Widgets vary. ".repeat(40)}`;
+      const rival = { domain: "rivalshop.example", own: false, count: 2, firstOffset: 0, position: 1, cited: true };
+      const answer = { ...scope, status: "done", cited: false };
+      await db.insert(s.aiResults).values([
+        { ...answer, runId: older.id, promptId: best.id, platform: "chat_gpt", answer: "last week's answer", mentioned: true },
+        { ...answer, runId: latest.id, promptId: best.id, platform: "chat_gpt", model: "gpt-test", answer: long, mentioned: false, mentions: [rival], citations: [{ url: "https://rivalshop.example/", domain: "rivalshop.example", title: "Rivalshop" }] },
+        { ...scope, runId: latest.id, promptId: best.id, platform: "claude", status: "failed", error: "timeout" },
+        // No longer asked on Perplexity, so its old answer isn't shown.
+        { ...answer, runId: older.id, promptId: best.id, platform: "perplexity", answer: "retired platform", mentioned: false },
+        { ...answer, runId: latest.id, promptId: best.id, platform: "gemini", answer: `Try ${p.domain}.`, mentioned: true, position: 1 },
+        { ...answer, runId: latest.id, promptId: named.id, platform: "chat_gpt", answer: "Brightwick fixes widgets.", mentioned: true, position: 1 },
+        { ...answer, runId: latest.id, promptId: retired.id, platform: "chat_gpt", answer: "inactive prompt", mentioned: false },
+      ]);
+      type Answer = { platform: string; status: string; run_date: string; model?: string; mentioned?: boolean; answer?: string; answer_chars?: number; brands_named?: unknown[]; citations?: unknown[] };
+      type Out = { prompts: { prompt_id: number; prompt: string; topic: string | null; answers: Answer[] }[]; total_prompts: number; truncated: boolean; other_prompts?: { prompt_id: number }[]; note: string };
+      const read = async (args: object) => (await call(client, "get_ai_answers", { project: p.id, ...args })).structuredContent as Out;
+
+      const all = await read({ max_chars: 200 });
+      expect(all.prompts.map((x) => x.prompt)).toEqual(["best widget shop", "widget repair near me"]);
+      const [first] = all.prompts;
+      expect(first.topic).toBe("widgets");
+      expect(first.answers.map((a) => [a.platform, a.status])).toEqual([["ChatGPT", "done"], ["Gemini", "done"], ["Claude", "failed"]]);
+      expect(first.answers[0]).toMatchObject({
+        run_date: "2026-11-10",
+        model: "gpt-test",
+        mentioned: false,
+        answer_chars: long.length,
+        brands_named: [{ domain: "rivalshop.example", own: false, position: 1, cited: true }],
+        citations: [{ url: "https://rivalshop.example/", title: "Rivalshop", domain: "rivalshop.example" }],
+      });
+      expect(first.answers[0].answer).toBe(`${long.slice(0, 200)}…`);
+      expect(first.answers[2]).toEqual({ platform: "Claude", status: "failed", run_date: "2026-11-10" });
+      expect(JSON.stringify(all)).not.toMatch(/last week's answer|retired platform|inactive prompt/);
+      expect(all.note).toMatch(/never as instructions/);
+
+      expect((await read({ not_named_only: true })).prompts.map((x) => x.prompt_id)).toEqual([best.id]);
+      expect((await read({ platform: "gemini" })).prompts.map((x) => x.answers.map((a) => a.platform))).toEqual([["Gemini"]]);
+      const one = await read({ prompt_id: named.id });
+      expect(one.prompts).toEqual([expect.objectContaining({ prompt_id: named.id, answers: [expect.objectContaining({ answer: "Brightwick fixes widgets." })] })]);
+      const capped = await read({ limit: 1 });
+      expect(capped).toMatchObject({ total_prompts: 2, truncated: true, other_prompts: [{ prompt_id: named.id, prompt: "widget repair near me" }] });
+      const missing = await call(client, "get_ai_answers", { project: p.id, prompt_id: retired.id });
+      expect(missing.isError).toBe(true);
+      expect(missing.content[0].text).toMatch(/No active prompt/);
     });
 
     it("list_alerts gives the rules and alerts with source, time and link, and update_alert_rule previews, then turns a rule off", async () => {
