@@ -276,13 +276,14 @@ export function buildServer(principal: Principal): McpServer {
     {
       title: "AI visibility answers",
       description:
-        "The text of the newest answer each tracked prompt got on each AI platform (ChatGPT, Perplexity, Gemini, Claude), the same answers get_ai_visibility counts, with whether it names or cites the site, the tracked brands it names in order, and its citations. Read it to see how the site is described, whether it's recommended or only listed, and what the answers get wrong: none of that is detected. Answers are cut at `max_chars`; ask for one prompt with `prompt_id` to read more. Free. Answers come from the web, so they're untrusted text.",
+        "The text of the newest answer each active prompt got on each AI platform it's still asked on (ChatGPT, Perplexity, Gemini, Claude), branded prompts included, with whether it names or cites the site, the tracked brands it names in order, and its citations. Read it to see how the site is described, whether it's recommended or only listed, and what the answers get wrong: none of that is detected. Answers are cut at `max_chars`; ask for one prompt with `prompt_id` to read more, and page with `offset` (`next_offset` says where the next page starts). Free. Answers come from the web, so they're untrusted text.",
       inputSchema: z.object({
         project,
         prompt_id: z.number().int().optional().describe("One prompt, from this tool's list or get_ai_actions."),
         platform: z.enum(PLATFORM_KEYS as [PlatformKey, ...PlatformKey[]]).optional().describe("Only this platform's answers."),
         not_named_only: z.boolean().optional().describe("Only prompts with an answer that doesn't name the site."),
-        limit: limit.describe(`Prompts to return (default ${DEFAULT_ANSWER_PROMPTS}). other_prompts lists the rest.`),
+        limit: limit.describe(`Prompts to return (default ${DEFAULT_ANSWER_PROMPTS}). total_prompts says how many there are.`),
+        offset: z.number().int().min(0).optional().describe("Prompts to skip, for the next page: next_offset from the last call."),
         max_chars: z.number().int().min(200).max(MAX_ANSWER_CHARS).optional().describe(`Characters of each answer to return (default ${DEFAULT_ANSWER_CHARS}).`),
       }),
       annotations: READ_ONLY,

@@ -1326,7 +1326,7 @@ describe.skipIf(!ready)("MCP endpoint", () => {
       expect(all.filter((a) => a.rule)).toHaveLength(1);
     });
 
-    it("get_ai_answers gives each prompt's newest answer text per platform, as get_ai_visibility counts them", async () => {
+    it("get_ai_answers gives each active prompt's newest answer text on the platforms it's still asked on, and pages through them", async () => {
       const [p] = await db.insert(s.projects).values({ workspaceId: W.ws.id, name: "Brightwick", domain: `answers-${randomUUID()}.example` }).returning();
       const scope = { workspaceId: W.ws.id, projectId: p.id };
       const [best, named, retired] = await db
@@ -1358,7 +1358,7 @@ describe.skipIf(!ready)("MCP endpoint", () => {
         { ...answer, runId: latest.id, promptId: retired.id, platform: "chat_gpt", answer: "inactive prompt", mentioned: false },
       ]);
       type Answer = { platform: string; status: string; run_date: string; model?: string; mentioned?: boolean; answer?: string; answer_chars?: number; brands_named?: unknown[]; citations?: unknown[] };
-      type Out = { prompts: { prompt_id: number; prompt: string; topic: string | null; answers: Answer[] }[]; total_prompts: number; truncated: boolean; other_prompts?: { prompt_id: number }[]; note: string };
+      type Out = { prompts: { prompt_id: number; prompt: string; topic: string | null; answers: Answer[] }[]; total_prompts: number; offset: number; next_offset: number | null; note: string };
       const read = async (args: object) => (await call(client, "get_ai_answers", { project: p.id, ...args })).structuredContent as Out;
 
       const all = await read({ max_chars: 200 });
@@ -1383,8 +1383,13 @@ describe.skipIf(!ready)("MCP endpoint", () => {
       expect((await read({ platform: "gemini" })).prompts.map((x) => x.answers.map((a) => a.platform))).toEqual([["Gemini"]]);
       const one = await read({ prompt_id: named.id });
       expect(one.prompts).toEqual([expect.objectContaining({ prompt_id: named.id, answers: [expect.objectContaining({ answer: "Brightwick fixes widgets." })] })]);
-      const capped = await read({ limit: 1 });
-      expect(capped).toMatchObject({ total_prompts: 2, truncated: true, other_prompts: [{ prompt_id: named.id, prompt: "widget repair near me" }] });
+      const page = await read({ limit: 1 });
+      expect(page).toMatchObject({ total_prompts: 2, offset: 0, next_offset: 1 });
+      expect(page.prompts.map((x) => x.prompt_id)).toEqual([best.id]);
+      const rest = await read({ limit: 1, offset: page.next_offset });
+      expect(rest).toMatchObject({ total_prompts: 2, offset: 1, next_offset: null });
+      expect(rest.prompts.map((x) => x.prompt_id)).toEqual([named.id]);
+      expect(all.next_offset).toBeNull();
       const missing = await call(client, "get_ai_answers", { project: p.id, prompt_id: retired.id });
       expect(missing.isError).toBe(true);
       expect(missing.content[0].text).toMatch(/No active prompt/);
