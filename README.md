@@ -50,7 +50,7 @@ Set up SEOpen to run on this machine. Only the app itself: don't add any sites,
 projects, keywords or tracking.
 
 1. Read README.md and .env.example first.
-2. Check for Node 24, pnpm 9 and Postgres 17, or for Docker with Compose 2.24
+2. Check for Node 24, pnpm 10 and Postgres 17, or for Docker with Compose 2.24
    or later. If something is missing, tell me how to install it on my OS and wait. Don't
    install system software yourself.
 3. With pnpm and Postgres: run pnpm install, create the databases seopen and
@@ -111,7 +111,7 @@ The web container listens on 127.0.0.1:4100 only. To serve it on a domain, put a
 
 ## Run it with pnpm
 
-Requirements: Node 24, pnpm 9 and Postgres 17.
+Requirements: Node 24, pnpm 10 and Postgres 17.
 
 ```bash
 git clone https://github.com/SEOpen/seopen.git
