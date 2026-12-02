@@ -1344,6 +1344,8 @@ describe.skipIf(!ready)("MCP endpoint", () => {
           { ...scope, status: "done", startedAt: new Date("2026-11-10T15:00:00Z") },
         ])
         .returning();
+      await db.insert(s.competitors).values([{ ...scope, domain: "rivalshop.example" }, { ...scope, domain: "quietshop.example" }]);
+      await db.insert(s.aiBrandAliases).values({ ...scope, domain: "rivalshop.example", alias: "Rival Shop" });
       const long = `Rivalshop is the usual pick. ${"Widgets vary. ".repeat(40)}`;
       const rival = { domain: "rivalshop.example", own: false, count: 2, firstOffset: 0, position: 1, cited: true };
       const quiet = { domain: "quietshop.example", own: false, count: 0, firstOffset: null, position: null, cited: true };
@@ -1373,10 +1375,10 @@ describe.skipIf(!ready)("MCP endpoint", () => {
         model: "gpt-test",
         mentioned: false,
         answer_chars: long.length,
-        // Named brands first, then one only cited; one neither named nor cited is left out.
+        // Named brands first, then one only cited; one neither named nor cited is left out. Each has the name it shows under: an alias's, or else its domain.
         brands_named: [
-          { domain: "rivalshop.example", own: false, named: true, position: 1, cited: true },
-          { domain: "quietshop.example", own: false, named: false, position: null, cited: true },
+          { domain: "rivalshop.example", name: "Rival Shop", own: false, named: true, position: 1, cited: true },
+          { domain: "quietshop.example", name: "quietshop.example", own: false, named: false, position: null, cited: true },
         ],
         citations: [{ url: "https://rivalshop.example/", title: "Rivalshop", domain: "rivalshop.example" }],
       });
