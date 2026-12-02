@@ -1346,10 +1346,12 @@ describe.skipIf(!ready)("MCP endpoint", () => {
         .returning();
       const long = `Rivalshop is the usual pick. ${"Widgets vary. ".repeat(40)}`;
       const rival = { domain: "rivalshop.example", own: false, count: 2, firstOffset: 0, position: 1, cited: true };
+      const quiet = { domain: "quietshop.example", own: false, count: 0, firstOffset: null, position: null, cited: true };
+      const unnamed = { domain: "nobody.example", own: false, count: 0, firstOffset: null, position: null, cited: false };
       const answer = { ...scope, status: "done", cited: false };
       await db.insert(s.aiResults).values([
         { ...answer, runId: older.id, promptId: best.id, platform: "chat_gpt", answer: "last week's answer", mentioned: true },
-        { ...answer, runId: latest.id, promptId: best.id, platform: "chat_gpt", model: "gpt-test", answer: long, mentioned: false, mentions: [rival], citations: [{ url: "https://rivalshop.example/", domain: "rivalshop.example", title: "Rivalshop" }] },
+        { ...answer, runId: latest.id, promptId: best.id, platform: "chat_gpt", model: "gpt-test", answer: long, mentioned: false, mentions: [unnamed, quiet, rival], citations: [{ url: "https://rivalshop.example/", domain: "rivalshop.example", title: "Rivalshop" }] },
         { ...scope, runId: latest.id, promptId: best.id, platform: "claude", status: "failed", error: "timeout" },
         // No longer asked on Perplexity, so its old answer isn't shown.
         { ...answer, runId: older.id, promptId: best.id, platform: "perplexity", answer: "retired platform", mentioned: false },
@@ -1358,20 +1360,24 @@ describe.skipIf(!ready)("MCP endpoint", () => {
         { ...answer, runId: latest.id, promptId: retired.id, platform: "chat_gpt", answer: "inactive prompt", mentioned: false },
       ]);
       type Answer = { platform: string; status: string; run_date: string; model?: string; mentioned?: boolean; answer?: string; answer_chars?: number; brands_named?: unknown[]; citations?: unknown[] };
-      type Out = { prompts: { prompt_id: number; prompt: string; topic: string | null; answers: Answer[] }[]; total_prompts: number; offset: number; next_offset: number | null; note: string };
+      type Out = { prompts: { prompt_id: number; prompt: string; topic: string | null; source: string; platforms: string[]; answers: Answer[] }[]; total_prompts: number; offset: number; next_offset: number | null; note: string };
       const read = async (args: object) => (await call(client, "get_ai_answers", { project: p.id, ...args })).structuredContent as Out;
 
       const all = await read({ max_chars: 200 });
       expect(all.prompts.map((x) => x.prompt)).toEqual(["best widget shop", "widget repair near me"]);
       const [first] = all.prompts;
-      expect(first.topic).toBe("widgets");
+      expect(first).toMatchObject({ topic: "widgets", source: "manual", platforms: ["ChatGPT", "Claude", "Gemini"] });
       expect(first.answers.map((a) => [a.platform, a.status])).toEqual([["ChatGPT", "done"], ["Gemini", "done"], ["Claude", "failed"]]);
       expect(first.answers[0]).toMatchObject({
         run_date: "2026-11-10",
         model: "gpt-test",
         mentioned: false,
         answer_chars: long.length,
-        brands_named: [{ domain: "rivalshop.example", own: false, position: 1, cited: true }],
+        // Named brands first, then one only cited; one neither named nor cited is left out.
+        brands_named: [
+          { domain: "rivalshop.example", own: false, named: true, position: 1, cited: true },
+          { domain: "quietshop.example", own: false, named: false, position: null, cited: true },
+        ],
         citations: [{ url: "https://rivalshop.example/", title: "Rivalshop", domain: "rivalshop.example" }],
       });
       expect(first.answers[0].answer).toBe(`${long.slice(0, 200)}…`);
