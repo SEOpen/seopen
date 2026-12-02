@@ -35,7 +35,7 @@ export interface AuditDashboardData {
   } | null;
   /** The crawl in progress, if any. */
   running: { pagesCrawled: number; maxPages: number } | null;
-  /** Whether the weekly re-crawl is turned on, which it isn't by default. */
+  /** Whether the weekly re-crawl is on. Its default is the plan's (`weeklyAuditByDefault`). */
   weekly: boolean;
 }
 

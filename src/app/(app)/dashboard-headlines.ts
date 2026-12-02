@@ -172,7 +172,7 @@ export function finishLine(results: ModuleResult[], timeZone: string, now?: Date
     const failure = results.find((x) => x.module.id === id)?.lastRunFailed;
     return failure ? `, ${failureAside(failure)}` : next;
   };
-  // The tracker can be turned off, the re-crawl is opt-in and a listing's check can be paused, so these promise a next run only when one is coming.
+  // The tracker can be turned off, the re-crawl can be turned off and a listing's check can be paused, so these promise a next run only when one is coming.
   const parts = [
     google && `Search Console data to ${chartDay(google.end)}${after("google")}`,
     ga4 && `Analytics data to ${chartDay(ga4.end)}${after("ga4")}`,
