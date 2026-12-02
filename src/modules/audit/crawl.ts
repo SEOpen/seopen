@@ -17,6 +17,7 @@ import {
 import { withBillingContext } from "@/lib/billing/context";
 import { auditJavascript, auditPageLimit } from "@/lib/billing/gates";
 import { loadBillingWorkspace } from "@/lib/billing/workspace";
+import { rules } from "@/plan-policy/rules";
 import { BudgetExceededError, DataForSEOError, dfsGet, dfsPost, recordLedgerAdjustment, TTL, type DfsResponse } from "@/lib/dataforseo/client";
 import { CRAWL_CANCELLED, CRAWL_NOT_QUEUED, CRAWL_NOT_SAVED, CRAWL_NOT_STARTED, storedFailure } from "@/lib/dataforseo/failure-copy";
 import type { Project } from "@/lib/projects";
@@ -85,7 +86,7 @@ export async function getSettings(scope: ProjectScope): Promise<AuditSettings> {
     .select()
     .from(auditSettings)
     .where(and(eq(auditSettings.workspaceId, scope.workspaceId), eq(auditSettings.projectId, scope.projectId)));
-  return row ?? { ...scope, maxPages: 500, enableJavascript: false, loadResources: true, weeklyEnabled: false, updatedAt: new Date() };
+  return row ?? { ...scope, maxPages: 500, enableJavascript: false, loadResources: true, weeklyEnabled: rules.weeklyAuditByDefault, updatedAt: new Date() };
 }
 
 export async function saveSettings(scope: ProjectScope, patch: Partial<Omit<AuditSettings, "workspaceId" | "projectId" | "updatedAt">>) {
@@ -883,14 +884,20 @@ export async function pollActiveCrawls({ deadline = Date.now() + POLL_DEADLINE_M
   return running;
 }
 
-/** Projects that opted in to the weekly re-crawl, in active workspaces. The schedule fans out over these. */
+/**
+ * Projects with the weekly re-crawl on, in active workspaces. The schedule fans out over these. A
+ * project with no settings row yet has it on when the plan turns it on by default (getSettings).
+ */
 export async function projectsWithWeeklyCrawl(): Promise<ProjectScope[]> {
+  const own = sql`${auditSettings.workspaceId} = ${projects.workspaceId} and ${auditSettings.projectId} = ${projects.id}`;
   return activeProjects(
-    sql`exists (select 1 from ${auditSettings} where ${auditSettings.workspaceId} = ${projects.workspaceId} and ${auditSettings.projectId} = ${projects.id} and ${auditSettings.weeklyEnabled})`,
+    rules.weeklyAuditByDefault
+      ? sql`not exists (select 1 from ${auditSettings} where ${own} and not ${auditSettings.weeklyEnabled})`
+      : sql`exists (select 1 from ${auditSettings} where ${own} and ${auditSettings.weeklyEnabled})`,
   );
 }
 
-/** Weekly schedule for one project: starts a crawl if it opted in and hasn't crawled in 6 days. */
+/** Weekly schedule for one project: starts a crawl if the re-crawl is on and it hasn't crawled in 6 days. */
 export async function startScheduledCrawl(project: Project): Promise<number | null> {
   const scope = projectScope(project);
   const settings = await getSettings(scope);

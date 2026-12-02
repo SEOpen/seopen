@@ -69,6 +69,11 @@ export interface PlanRules {
   canStartManualAiRun(ws: BillingWorkspace, manualRunsThisWeek: number): GateResult;
   auditPageLimit(ws: BillingWorkspace, requested: number): number;
   auditJavascript(ws: BillingWorkspace, requested: boolean): boolean;
+  /**
+   * Whether a project's weekly re-crawl is on until someone turns it off. Off without plans, where the
+   * re-crawl spends the operator's own DataForSEO money only once they turn it on (README, "What it costs").
+   */
+  readonly weeklyAuditByDefault: boolean;
   gscRowsPerDay(ws: BillingWorkspace): number | null;
   /** The hard monthly dollar ceiling, from the plan and the workspace's own cap (`fallbackCapUsd` when it set none). */
   ceilingUsd(ws: BillingWorkspace, ownCapUsd: number | null, fallbackCapUsd: number): number;

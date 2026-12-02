@@ -50,6 +50,7 @@ export const rules: PlanRules = {
   canStartManualAiRun: () => OK,
   auditPageLimit: (_ws, requested) => Math.max(1, requested),
   auditJavascript: (_ws, requested) => requested,
+  weeklyAuditByDefault: false,
   gscRowsPerDay: () => null,
   ceilingUsd: (_ws, ownCapUsd, fallbackCapUsd) => (ownCapUsd !== null && Number.isFinite(ownCapUsd) && ownCapUsd > 0 ? ownCapUsd : fallbackCapUsd),
   lockedProjectIds: () => new Set(),

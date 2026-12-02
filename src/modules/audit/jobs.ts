@@ -44,7 +44,7 @@ export const jobs: AnyJobDef[] = [
   }),
   defineJob<ProjectJobPayload>({
     name: "audit.schedule",
-    // Mondays 05:30 local time, for projects with the weekly re-crawl turned on. The cron run has
+    // Mondays 05:30 local time, for projects with the weekly re-crawl on. The cron run has
     // no project and fans out one job per opted-in project.
     cron: "30 5 * * 1",
     cronData: {},
