@@ -1039,6 +1039,7 @@ export async function aiAnswersData(
       prompt_id: p.id,
       prompt: p.prompt,
       topic: p.topic,
+      keyword: p.keyword,
       source: p.source,
       platforms: p.platforms.map(platformLabel),
       branded: own ? namesBrand(p.prompt, own) : false,

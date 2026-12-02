@@ -1332,7 +1332,7 @@ describe.skipIf(!ready)("MCP endpoint", () => {
       const [best, named, retired] = await db
         .insert(s.aiPrompts)
         .values([
-          { ...scope, prompt: "best widget shop", platforms: ["chat_gpt", "claude", "gemini"], topic: "widgets" },
+          { ...scope, prompt: "best widget shop", platforms: ["chat_gpt", "claude", "gemini"], topic: "widgets", keyword: "best widget shop" },
           { ...scope, prompt: "widget repair near me", platforms: ["chat_gpt"] },
           { ...scope, prompt: "cheap widgets", platforms: ["chat_gpt"], active: false },
         ])
@@ -1360,13 +1360,13 @@ describe.skipIf(!ready)("MCP endpoint", () => {
         { ...answer, runId: latest.id, promptId: retired.id, platform: "chat_gpt", answer: "inactive prompt", mentioned: false },
       ]);
       type Answer = { platform: string; status: string; run_date: string; model?: string; mentioned?: boolean; answer?: string; answer_chars?: number; brands_named?: unknown[]; citations?: unknown[] };
-      type Out = { prompts: { prompt_id: number; prompt: string; topic: string | null; source: string; platforms: string[]; answers: Answer[] }[]; total_prompts: number; offset: number; next_offset: number | null; note: string };
+      type Out = { prompts: { prompt_id: number; prompt: string; topic: string | null; keyword: string | null; source: string; platforms: string[]; answers: Answer[] }[]; total_prompts: number; offset: number; next_offset: number | null; note: string };
       const read = async (args: object) => (await call(client, "get_ai_answers", { project: p.id, ...args })).structuredContent as Out;
 
       const all = await read({ max_chars: 200 });
       expect(all.prompts.map((x) => x.prompt)).toEqual(["best widget shop", "widget repair near me"]);
       const [first] = all.prompts;
-      expect(first).toMatchObject({ topic: "widgets", source: "manual", platforms: ["ChatGPT", "Claude", "Gemini"] });
+      expect(first).toMatchObject({ topic: "widgets", keyword: "best widget shop", source: "manual", platforms: ["ChatGPT", "Claude", "Gemini"] });
       expect(first.answers.map((a) => [a.platform, a.status])).toEqual([["ChatGPT", "done"], ["Gemini", "done"], ["Claude", "failed"]]);
       expect(first.answers[0]).toMatchObject({
         run_date: "2026-11-10",
