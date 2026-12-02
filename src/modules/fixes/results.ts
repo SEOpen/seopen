@@ -58,6 +58,59 @@ export function resultSentence(r: ResultReading, days: number): string {
   return `${name} ${r.direction} ${size} in ${days} days${fromTo}${site}.`;
 }
 
+/** How much of a move the last week before go-live must already show to say it began earlier. A steady trend shows under half. */
+const EARLIER_SHARE = 0.75;
+
+/** Most of a move that came before the change went live: the last week before it, and the days before those. */
+export interface EarlierMove {
+  metric: "clicks" | "impressions";
+  direction: "up" | "down";
+  lastWeek: number;
+  earlier: number;
+  earlierDays: number;
+}
+
+/**
+ * Whether most of a checkpoint's move came before the change went live. Every checkpoint's "before"
+ * ends the day before it went live, so the 7-day result's "before" is the last week of a longer one.
+ * When that week already sits near the "after" level, the move began earlier and the change didn't
+ * make it. Compared as daily rates; null for the 7-day result itself, which has no earlier days.
+ */
+export function movedBeforeLive(r: ResultReading, days: number, before: FixMetrics, lastWeekBefore: FixMetrics | null): EarlierMove | null {
+  const week = CHECKPOINTS[0];
+  if (!lastWeekBefore || days <= week || !r.metric || (r.direction !== "up" && r.direction !== "down")) return null;
+  const last = lastWeekBefore[r.metric];
+  // Search Console revises its numbers between checkpoints, so the split can come out a little below zero.
+  const earlier = Math.max(0, before[r.metric] - last);
+  const earlierDays = days - week;
+  const [rateEarlier, rateLast, rateAfter] = [earlier / earlierDays, last / week, r.to / days];
+  const move = rateAfter - rateEarlier;
+  if (move === 0 || Math.sign(move) !== (r.direction === "up" ? 1 : -1)) return null;
+  // A few clicks either way in one week is noise, whatever share of the move it is.
+  if (Math.abs(last - rateEarlier * week) < (r.metric === "clicks" ? MIN_CLICKS : MIN_IMPRESSIONS) / 4) return null;
+  if ((rateLast - rateEarlier) / move < EARLIER_SHARE) return null;
+  return { metric: r.metric, direction: r.direction, lastWeek: last, earlier, earlierDays };
+}
+
+/** "Most of that fall came before it went live: 1 impression in the 7 days before it, against 204 in the 7 days before those." */
+export function earlierMoveSentence(m: EarlierMove): string {
+  const unit = m.metric === "clicks" ? ["click", "clicks"] : ["impression", "impressions"];
+  const n = (v: number) => v.toLocaleString("en-US");
+  return `Most of that ${m.direction === "down" ? "fall" : "rise"} came before it went live: ${n(m.lastWeek)} ${m.lastWeek === 1 ? unit[0] : unit[1]} in the ${CHECKPOINTS[0]} days before it, against ${n(m.earlier)} in the ${m.earlierDays} days before those.`;
+}
+
+/** The 7-day result's "before", when it is the last week of this checkpoint's: the same go-live day. */
+const lastWeekBefore = (result: FixResult | undefined, week: FixResult | undefined): FixMetrics | null =>
+  result && week?.days === CHECKPOINTS[0] && week.before.to === result.before.to ? week.before : null;
+
+/** One stored checkpoint in words, saying when most of its move came before the change went live. */
+export function storedResult(result: FixResult, results: Record<string, FixResult> | null | undefined): { reading: ResultReading; earlier: EarlierMove | null; sentence: string } {
+  const reading = readStored(result);
+  const earlier = movedBeforeLive(reading, result.days, result.before, lastWeekBefore(result, results?.[String(CHECKPOINTS[0])]));
+  const sentence = resultSentence(reading, result.days);
+  return { reading, earlier, sentence: earlier ? `${sentence} ${earlierMoveSentence(earlier)}` : sentence };
+}
+
 const day = (d: string) => formatShortDate(d, "UTC");
 
 /**
@@ -142,14 +195,18 @@ export function resultLines(fixes: MeasuredFix[]): ResultLine[] {
   for (const group of groups.values()) {
     const days = Math.min(...group.map((f) => latestResult(f.results)!.days));
     const pages = new Map(group.map((f) => [f.url, f.results?.[String(days)]]));
-    let [before, after] = [ZERO, ZERO];
-    for (const r of pages.values()) {
+    const weeks = new Map(group.map((f) => [f.url, lastWeekBefore(f.results?.[String(days)], f.results?.[String(CHECKPOINTS[0])])]));
+    let [before, after, lastWeek] = [ZERO, ZERO, ZERO];
+    for (const [url, r] of pages) {
       if (!r) continue;
       before = add(before, r.before);
       after = add(after, r.after);
+      lastWeek = add(lastWeek, weeks.get(url) ?? ZERO);
     }
     const first = [...pages.values()].find(Boolean)!;
     const reading = readResult(before, after, first.site);
+    // Split the group's "before" only when every page has its last week.
+    const earlier = [...pages.keys()].every((url) => weeks.get(url)) ? movedBeforeLive(reading, days, before, lastWeek) : null;
     const { noun: [one, many], verb = "Fixed" } = fixDef(group[0].code);
     const noun = group.length === 1 ? one : many;
     const allSite = group.every((f) => isSiteWide(f.code));
@@ -161,7 +218,7 @@ export function resultLines(fixes: MeasuredFix[]): ResultLine[] {
       days,
       reading,
       // A site-wide fix's numbers are the site's, so comparing them with the site says nothing.
-      sentence: `${fixedOn} ${resultSentence(allSite ? { ...reading, siteChange: null } : reading, days)}`,
+      sentence: `${fixedOn} ${resultSentence(allSite ? { ...reading, siteChange: null } : reading, days)}${earlier ? ` ${earlierMoveSentence(earlier)}` : ""}`,
     });
   }
   return lines.sort((a, b) => b.liveDay.localeCompare(a.liveDay));

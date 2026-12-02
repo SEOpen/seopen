@@ -26,7 +26,7 @@ import { beforeLine, coversLine, fixDef, fixTitle, isManualCode, progressLine, p
 import { CheckNowForm } from "@/modules/fixes/check-now-form";
 import { LogChangeForm } from "@/modules/fixes/log-change-form";
 import { coveredPairs, fixCounts, fixResultLines, listFixes, loggedChanges, openInCodeCount, type Fix } from "@/modules/fixes/queries";
-import { latestResult, measuringLine, readStored, resultSentence, visitsMeaning, visitsSentence } from "@/modules/fixes/results";
+import { latestResult, measuringLine, storedResult, visitsMeaning, visitsSentence } from "@/modules/fixes/results";
 import { refreshesPage, refreshHref } from "@/modules/fixes/refresh";
 import { organicVisits, type CheckpointVisits, type VisitsSource } from "@/modules/fixes/visits";
 
@@ -65,7 +65,7 @@ function FixRow({ fix, projectId, reports, visits, visitsSource, covers, timeZon
       {fix.status === "open" && <p className="max-w-[72ch] text-xs text-muted">{proposedForPeople(fix.code, fix.url)}</p>}
       {seen && <p className="max-w-[72ch] text-xs [overflow-wrap:anywhere] text-muted">{seen}</p>}
       {measuring && <p className="max-w-[72ch] text-xs text-muted">{measuring}</p>}
-      {latest && <p className="max-w-[72ch] text-sm">{resultSentence(readStored(latest), latest.days)}</p>}
+      {latest && <p className="max-w-[72ch] text-sm">{storedResult(latest, fix.results).sentence}</p>}
       {latest && latestVisits && <p className="max-w-[72ch] text-sm text-secondary">{visitsSentence(latest, latestVisits, visitsSource)}</p>}
       {fix.appliedCommit && <p title={fix.appliedCommit} className="text-xs text-muted [overflow-wrap:anywhere]">Commit <span className="data">{shortCommit(fix.appliedCommit)}</span></p>}
       <div className="flex flex-wrap items-start gap-2">

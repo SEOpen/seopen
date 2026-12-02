@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FixResult } from "@/db/schema/fixes";
-import { latestResult, measuringLine, readResult, resultLines, resultSentence, VISITS_MEANING, visitsSentence } from "./results";
+import { latestResult, measuringLine, readResult, resultLines, resultSentence, storedResult, VISITS_MEANING, visitsSentence } from "./results";
 
 const m = (clicks: number, impressions = clicks * 20) => ({ clicks, impressions, position: null });
 const siteFlat = { before: m(1000), after: m(1030) };
@@ -144,5 +144,72 @@ describe("a new page", () => {
     expect(r).toMatchObject({ metric: "clicks", direction: "up", change: null, from: 0, to: 25 });
     expect(resultSentence(r, 28)).toBe("Clicks up from none to 25 in 28 days, while the whole site rose 3%.");
     expect(resultSentence(readResult(m(0, 0), m(2, 40), siteFlat), 7)).toBe("Too little traffic in 7 days to tell.");
+  });
+});
+
+describe("a move that came before the change went live", () => {
+  const n = (clicks: number, impressions: number) => ({ clicks, impressions, position: null });
+  // Every checkpoint's "before" ends the day before the change went live.
+  const at = (days: number, before: ReturnType<typeof n>, after: ReturnType<typeof n>, lastBeforeDay = "2026-11-15"): FixResult => ({
+    days,
+    before: { from: "2026-10-01", to: lastBeforeDay, ...before },
+    after: { from: "2026-11-16", to: "2026-12-13", ...after },
+    site: siteFlat,
+    computedAt: "2026-12-14T00:00:00Z",
+  });
+  const sentence = (results: Record<string, FixResult>, days: number) => storedResult(results[String(days)], results).sentence;
+
+  it("says a fall was mostly over before the page changed", () => {
+    // A launch burst, then almost nothing in the week before the change.
+    const results = { "7": at(7, n(0, 1), n(0, 2)), "14": at(14, n(0, 205), n(0, 5)) };
+    expect(sentence(results, 14)).toBe("Impressions down 98% in 14 days, from 205 to 5, while the whole site rose 3%. Most of that fall came before it went live: 1 impression in the 7 days before it, against 204 in the 7 days before those.");
+    expect(storedResult(results["14"], results).earlier).toMatchObject({ direction: "down", lastWeek: 1, earlier: 204, earlierDays: 7 });
+  });
+
+  it("names both lengths at 28 days", () => {
+    const results = { "7": at(7, n(3, 60), n(2, 40)), "28": at(28, n(213, 4000), n(10, 200)) };
+    expect(sentence(results, 28)).toBe("Clicks down 95% in 28 days, from 213 to 10, while the whole site rose 3%. Most of that fall came before it went live: 3 clicks in the 7 days before it, against 210 in the 21 days before those.");
+  });
+
+  it("says a rise was mostly there before, with thousands written out", () => {
+    const results = { "7": at(7, n(1500, 30000), n(1550, 31000)), "14": at(14, n(1600, 32000), n(3100, 62000)) };
+    expect(sentence(results, 14)).toBe("Clicks up 94% in 14 days, from 1,600 to 3,100, while the whole site rose 3%. Most of that rise came before it went live: 1,500 clicks in the 7 days before it, against 100 in the 7 days before those.");
+  });
+
+  it("credits a real move to the change", () => {
+    // The week before sat with the days before it, and the move came after.
+    const results = { "7": at(7, n(50, 1000), n(90, 1800)), "14": at(14, n(100, 2000), n(180, 3600)) };
+    expect(storedResult(results["14"], results).earlier).toBeNull();
+    expect(sentence(results, 14)).toBe("Clicks up 80% in 14 days, from 100 to 180, while the whole site rose 3%.");
+  });
+
+  it("leaves a steady trend and a small wobble alone", () => {
+    // 80, 100, 120 and 140 clicks a week before, 160 to 220 after: the last week is under half the move.
+    const steady = { "7": at(7, n(140, 2800), n(160, 3200)), "28": at(28, n(440, 8800), n(760, 15200)) };
+    expect(storedResult(steady["28"], steady).earlier).toBeNull();
+    // Half the move in the last week isn't most of it.
+    const half = { "7": at(7, n(140, 2800), n(180, 3600)), "14": at(14, n(240, 4800), n(360, 7200)) };
+    expect(storedResult(half["14"], half).earlier).toBeNull();
+    // Four clicks either way in one week is noise.
+    const wobble = { "7": at(7, n(14, 0), n(18, 0)), "14": at(14, n(24, 0), n(36, 0)) };
+    expect(storedResult(wobble["14"], wobble).earlier).toBeNull();
+  });
+
+  it("only splits a window that ends on the same day, and never the 7-day result", () => {
+    const moved = { "7": at(7, n(0, 1), n(0, 2), "2026-11-14"), "14": at(14, n(0, 205), n(0, 5)) };
+    expect(storedResult(moved["14"], moved).earlier).toBeNull();
+    const week = { "7": at(7, n(0, 300), n(0, 5)) };
+    expect(storedResult(week["7"], week).earlier).toBeNull();
+    expect(storedResult(at(14, n(0, 205), n(0, 5)), {}).earlier).toBeNull();
+  });
+
+  it("splits a group's numbers when every page has its last week", () => {
+    const page = (id: number, url: string, results: Record<string, FixResult>) => ({ id, code: "manual-change", url, liveDay: "2026-11-16", results });
+    const a = { "7": at(7, n(0, 1), n(0, 2)), "14": at(14, n(0, 150), n(0, 3)) };
+    const b = { "7": at(7, n(0, 0), n(0, 1)), "14": at(14, n(0, 55), n(0, 2)) };
+    expect(resultLines([page(1, "https://x.com/a", a), page(2, "https://x.com/b", b)])[0].sentence).toBe(
+      "Changed 2 pages on Nov 16. Impressions down 98% in 14 days, from 205 to 5, while the whole site rose 3%. Most of that fall came before it went live: 1 impression in the 7 days before it, against 204 in the 7 days before those.",
+    );
+    expect(resultLines([page(1, "https://x.com/a", a), page(2, "https://x.com/b", { "14": b["14"] })])[0].sentence).not.toMatch(/before it went live/);
   });
 });

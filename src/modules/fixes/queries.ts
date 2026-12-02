@@ -8,7 +8,7 @@ import { inScope, type ProjectScope } from "@/lib/workspace";
 import { canAgentFix, fixDef, fixTitle, isGscCode, isManualCode, likelyFiles, pathOf, plainIssue, proposedChange, whyItMatters, type FixKind } from "./catalog";
 import { anchorDay, pageVariants } from "./measure";
 import { coveredBy } from "./pairs";
-import { latestResult, readStored, resultLines, resultSentence, visitsMeaning, type MeasuredFix, type ResultLine } from "./results";
+import { latestResult, resultLines, storedResult, visitsMeaning, type MeasuredFix, type ResultLine } from "./results";
 import { organicVisits, type CheckpointVisits, type VisitsSource } from "./visits";
 
 export type Fix = typeof fixes.$inferSelect;
@@ -191,7 +191,7 @@ export function fixSummary(f: Fix) {
     ...(f.appliedAt ? { applied_on: f.appliedAt.toISOString().slice(0, 10), ...(f.appliedCommit ? { applied_commit: f.appliedCommit } : {}) } : {}),
     ...(f.appliedNote ? { applied_note: f.appliedNote } : {}),
     ...(f.liveCheck ? { live_check: f.liveCheck.state } : {}),
-    latest_result: latest ? resultSentence(readStored(latest), latest.days) : null,
+    latest_result: latest ? storedResult(latest, f.results).sentence : null,
   };
 }
 
@@ -227,13 +227,13 @@ export async function fixDetail(scope: ProjectScope, f: Fix, opts: { showResults
   };
 }
 
-/** Each checkpoint measured so far, in words and numbers, with Plausible's or Umami's visits when the project reads from one (`plausible_visits` or `umami_visits`). */
+/** Each checkpoint measured so far, in words and numbers, with Plausible's or Umami's visits when the project reads from one (`plausible_visits` or `umami_visits`). `moved_before_live` marks a move that mostly came before the change went live. */
 export function resultView(f: Pick<Fix, "results">, visits?: Record<string, CheckpointVisits>, source: VisitsSource = "plausible") {
   return Object.values(f.results ?? {})
     .sort((a, b) => a.days - b.days)
     .map((r) => {
-      const reading = readStored(r);
-      return { days: r.days, sentence: resultSentence(reading, r.days), direction: reading.direction, change_percent: reading.change, metric: reading.metric, before: r.before, after: r.after, site_change_percent: reading.siteChange, ...(visits?.[String(r.days)] ? { [`${source}_visits`]: { ...visits[String(r.days)], counts: visitsMeaning(source) } } : {}) };
+      const { reading, earlier, sentence } = storedResult(r, f.results);
+      return { days: r.days, sentence, direction: reading.direction, change_percent: reading.change, metric: reading.metric, before: r.before, after: r.after, site_change_percent: reading.siteChange, ...(earlier ? { moved_before_live: true } : {}), ...(visits?.[String(r.days)] ? { [`${source}_visits`]: { ...visits[String(r.days)], counts: visitsMeaning(source) } } : {}) };
     });
 }
 
