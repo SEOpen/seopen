@@ -17,6 +17,7 @@ import { registerPrompts } from "./prompts";
 import { registerResearchTools } from "./research-tools";
 import { registerWriteTools } from "./write-tools";
 import { rules } from "@/plan-policy/rules";
+import { instrumentServer } from "./analytics";
 
 /**
  * The SEOpen MCP server. One instance per request, built for the principal the
@@ -86,6 +87,7 @@ export function buildServer(principal: Principal): McpServer {
   const write = canWrite(principal);
   const server = new McpServer(SERVER_INFO, { capabilities: CAPABILITIES, instructions: write ? `${INSTRUCTIONS}\n\n${WRITE_INSTRUCTIONS}` : INSTRUCTIONS });
   titleAnnotations(server);
+  instrumentServer(server, principal);
   const ws = { workspaceId: principal.workspaceId };
 
   server.registerTool(
