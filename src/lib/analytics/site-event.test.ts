@@ -5,9 +5,10 @@ import { sanitizeSiteEvent } from "./site-event";
 const event = (name: string, properties: Record<string, unknown>, extra: Partial<PostHogEvent> = {}): PostHogEvent => ({ uuid: "u1", event: name, properties, ...extra });
 
 describe("sanitizeSiteEvent", () => {
-  it("keeps page views and page leaves, and drops everything else", () => {
+  it("keeps page views, page leaves and call-to-action clicks, and drops everything else", () => {
     expect(sanitizeSiteEvent(event("$pageview", {}))?.event).toBe("$pageview");
     expect(sanitizeSiteEvent(event("$pageleave", {}))?.event).toBe("$pageleave");
+    expect(sanitizeSiteEvent(event("cta_clicked", {}))?.event).toBe("cta_clicked");
     for (const name of ["$autocapture", "$identify", "$web_vitals", "$exception", "waitlist_joined"]) expect(sanitizeSiteEvent(event(name, {}))).toBeNull();
     expect(sanitizeSiteEvent(null)).toBeNull();
   });
@@ -34,6 +35,14 @@ describe("sanitizeSiteEvent", () => {
       utm_source: "x",
       $pathname: "/pricing",
     });
+  });
+
+  it("keeps a call to action's slugs and drops anything that could carry page text", () => {
+    const ok = sanitizeSiteEvent(event("cta_clicked", { cta: "signup", placement: "header", $current_url: "https://getseopen.com/tools/x?site=a.com" }));
+    expect(ok?.properties).toEqual({ cta: "signup", placement: "header", $current_url: "https://getseopen.com/tools/x" });
+    const bad = sanitizeSiteEvent(event("cta_clicked", { cta: "Start for free", placement: "a".repeat(40) }));
+    expect(bad?.properties).toEqual({ cta: null, placement: null });
+    expect(sanitizeSiteEvent(event("cta_clicked", { cta: 7 }))?.properties).toEqual({ cta: null });
   });
 
   it("sets nothing on a person", () => {
