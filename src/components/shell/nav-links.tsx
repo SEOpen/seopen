@@ -62,6 +62,11 @@ export function RowMark({ active }: { active?: boolean }) {
   return active ? <span aria-hidden className="size-1.5 shrink-0 rounded-[1px] bg-accent-fill rail:hidden" /> : null;
 }
 
+/** A module the plan doesn't include, said on its row before a click finds out. The rail has no room for it. */
+function PlanMark({ text }: { text?: string }) {
+  return text ? <span className="ml-auto shrink-0 rounded-sm bg-surface-2 px-1.5 text-xs leading-5 font-normal text-muted rail:hidden">{text}</span> : null;
+}
+
 /** The sidebar's rows. In their own file so the marketing site's app mockups draw the same rows without the sidebar's client code. */
 export function NavLinks({ groups, label = "Main", onOpen }: { groups: NavGroup[]; label?: string; /** Rows become buttons that call this, not links: the site's working demo. */ onOpen?: (item: NavGroup["items"][number]) => void }) {
   return (
@@ -87,6 +92,7 @@ export function NavLinks({ groups, label = "Main", onOpen }: { groups: NavGroup[
                       <RowMark active={item.active} />
                       <Icon aria-hidden className={cn(railIcon, item.active && "text-accent")} strokeWidth={1.5} />
                       <span className="min-w-0 truncate rail:sr-only">{item.label}</span>
+                      <PlanMark text={item.badge} />
                     </button>
                   </li>
                 );
@@ -98,6 +104,7 @@ export function NavLinks({ groups, label = "Main", onOpen }: { groups: NavGroup[
                     <RowMark active={item.active} />
                     <Icon aria-hidden className={cn(railIcon, item.active && "text-accent")} strokeWidth={1.5} />
                     <span className="min-w-0 truncate rail:sr-only">{item.label}</span>
+                    <PlanMark text={item.badge} />
                   </Link>
                 </li>
               );

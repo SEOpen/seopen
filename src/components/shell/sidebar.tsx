@@ -255,7 +255,7 @@ export function AppSidebar({ shell, meter }: { shell: Promise<ShellData>; meter:
     return () => request.abort();
   }, [pathname, pathId]);
 
-  const groups = appNav({ count: ids.length, currentId, pathname });
+  const groups = appNav({ count: ids.length, currentId, pathname, notIncluded: data.notIncluded });
   const current = data.projects.find((p) => p.id === currentId);
 
   return (
