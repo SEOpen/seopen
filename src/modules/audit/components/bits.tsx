@@ -4,6 +4,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { pairsLine } from "@/modules/fixes/brief";
 import type { Severity } from "../taxonomy";
 
 const SEVERITY_TONE = { error: "bad", warning: "warn", notice: "neutral" } as const;
@@ -68,7 +69,8 @@ export function StatusBar({ counts }: { counts: StatusCounts }) {
  * The next step from a crawl's issues: the Fixes page, where they're listed with what to change and a
  * prompt for a coding agent. `mock`: the site's mockup draws it as a plain button, with no link into the app.
  */
-export function FixesNext({ mock = false }: { mock?: boolean }) {
+/** `pairs`: pairs of similar pages the crawl found, two errors here and one fix there, so the counts differ. */
+export function FixesNext({ mock = false, pairs = 0 }: { mock?: boolean; pairs?: number }) {
   const label = "Fix these with your agent";
   return (
     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -81,7 +83,9 @@ export function FixesNext({ mock = false }: { mock?: boolean }) {
           {label}
         </ButtonLink>
       )}
-      <span className="text-xs text-muted">Fixes says what to change on each page, with a prompt for your coding agent.</span>
+      <span className="text-xs text-muted">
+        Fixes says what to change on each page, with a prompt for your coding agent.{pairs > 0 && <> {pairsLine(pairs)}</>}
+      </span>
     </div>
   );
 }

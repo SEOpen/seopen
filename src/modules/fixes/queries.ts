@@ -1,13 +1,13 @@
 import { and, count, desc, eq, inArray, ne, not, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { auditCrawls, auditPages, fixes } from "@/db/schema";
+import { auditCrawls, auditIssues, auditPages, fixes } from "@/db/schema";
 import { ISSUES } from "@/modules/audit/taxonomy";
 import { gscDataRange, queriesForPage } from "@/modules/google/data";
 import { addDays } from "@/modules/google/windowing";
 import { inScope, type ProjectScope } from "@/lib/workspace";
 import { canAgentFix, fixDef, fixTitle, isGscCode, isManualCode, likelyFiles, pathOf, plainIssue, proposedChange, whyItMatters, type FixKind } from "./catalog";
 import { anchorDay, pageVariants } from "./measure";
-import { coveredBy } from "./pairs";
+import { coveredBy, foldPairs } from "./pairs";
 import { latestResult, resultLines, storedResult, visitsMeaning, type MeasuredFix, type ResultLine } from "./results";
 import { organicVisits, type CheckpointVisits, type VisitsSource } from "./visits";
 
@@ -121,6 +121,27 @@ export async function coveredCount(scope: ProjectScope, filter: Omit<FixFilter, 
     .where(and(inScope(fixes, scope), COVERED, filterWhere(filter)))
     .groupBy(fixes.code);
   return rows.filter(ofKind(filter.kind)).reduce((sum, r) => sum + r.n, 0);
+}
+
+/**
+ * The pairs of similar pages a finished crawl found that the list counts as one fix each, so a count
+ * of fixes can say why it is smaller than the audit's. Read from the crawl's own findings: a first
+ * sync stores no record for the page it folds, so the records alone can't tell. `open` counts the
+ * pairs whose fix is still open. `crawl` must be the project's.
+ */
+export async function similarPairs(scope: ProjectScope, crawl: { id: number; workspaceId: number }): Promise<{ all: number; open: number }> {
+  const found = await db
+    .select({ code: auditIssues.code, url: auditIssues.url, detail: auditIssues.detail })
+    .from(auditIssues)
+    .where(and(eq(auditIssues.workspaceId, crawl.workspaceId), eq(auditIssues.crawlId, crawl.id), eq(auditIssues.code, "duplicate-content")));
+  if (!found.length) return { all: 0, open: 0 };
+  const records = await db
+    .select({ id: fixes.id, url: fixes.url, status: fixes.status })
+    .from(fixes)
+    .where(and(inScope(fixes, scope), eq(fixes.source, "audit"), eq(fixes.code, "duplicate-content"), inArray(fixes.url, found.map((f) => f.url))));
+  const { covered } = foldPairs(found.map((f) => ({ ...f, pageImpressions: 0 })), records);
+  const open = new Set(records.filter((r) => r.status === "open").map((r) => r.url));
+  return { all: covered.size, open: [...covered.values()].filter((carrier) => open.has(carrier)).length };
 }
 
 /** For records on a list, the folded pages each one's fix also covers. */
