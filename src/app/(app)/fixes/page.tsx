@@ -25,7 +25,8 @@ import { APPLY_LABEL, FIX_TABS, fixesFigures, fixesSentence } from "@/modules/fi
 import { beforeLine, coversLine, fixDef, fixTitle, isManualCode, progressLine, proposedForPeople, shortCommit, type FixKind } from "@/modules/fixes/catalog";
 import { CheckNowForm } from "@/modules/fixes/check-now-form";
 import { LogChangeForm } from "@/modules/fixes/log-change-form";
-import { coveredPairs, fixCounts, fixResultLines, listFixes, loggedChanges, openInCodeCount, type Fix } from "@/modules/fixes/queries";
+import { doneCrawls } from "@/modules/audit/queries";
+import { coveredPairs, fixCounts, fixResultLines, listFixes, loggedChanges, openInCodeCount, similarPairs, type Fix } from "@/modules/fixes/queries";
 import { latestResult, measuringLine, storedResult, visitsMeaning, visitsSentence } from "@/modules/fixes/results";
 import { refreshesPage, refreshHref } from "@/modules/fixes/refresh";
 import { organicVisits, type CheckpointVisits, type VisitsSource } from "@/modules/fixes/visits";
@@ -101,7 +102,9 @@ export default async function FixesPage({ searchParams }: PageProps<"/fixes">) {
   const tab = TABS.find((t) => t.key === sp.status) ?? TABS[0];
   const scope = projectScope(project);
   // Logged changes have their own heading, so the tabs and their counts are the findings alone.
-  const [counts, list, logged, billing, agentCanFix, timeZone] = await Promise.all([fixCounts(scope, { notSource: "manual" }), listFixes(scope, { status: tab.statuses, notSource: "manual" }, 100), loggedChanges(scope), loadBillingWorkspace(project.workspaceId), openInCodeCount(scope), currentTimeZone()]);
+  // The newest crawl's similar pairs: each is one fix here and two errors on Site audit, which the opening line says.
+  const pairsNow = doneCrawls(scope, 1).then(([crawl]) => (crawl ? similarPairs(scope, crawl) : { all: 0, open: 0 }));
+  const [counts, list, logged, billing, agentCanFix, timeZone, pairs] = await Promise.all([fixCounts(scope, { notSource: "manual" }), listFixes(scope, { status: tab.statuses, notSource: "manual" }, 100), loggedChanges(scope), loadBillingWorkspace(project.workspaceId), openInCodeCount(scope), currentTimeZone(), pairsNow]);
   const reports = canSeeFixReports(billing);
   const [[lines, visits], covers] = await Promise.all([reports ? Promise.all([fixResultLines(scope), organicVisits(scope, [...list.rows, ...logged.rows])]) : ([[], null] as const), coveredPairs(scope, list.rows.filter((f) => f.code === "duplicate-content").map((f) => f.url))]);
   const empty = !Object.values(counts).some(Boolean);
@@ -110,7 +113,7 @@ export default async function FixesPage({ searchParams }: PageProps<"/fixes">) {
   return (
     <>
       <PageHeader title="Fixes" description={`What's worth changing on ${project.domain}, and what the changes did.`} helpHref={docsHelpHref("/fixes")} />
-      <Briefing sentence={fixesSentence(project.domain, counts, agentCanFix, lines[0]?.sentence ?? null)}>
+      <Briefing sentence={fixesSentence(project.domain, counts, agentCanFix, lines[0]?.sentence ?? null, pairs.open)}>
         {fixesFigures(counts, agentCanFix).map((f) => (
           <Figure key={f.label} label={f.label} value={f.value} href={f.href} caption={f.caption} />
         ))}

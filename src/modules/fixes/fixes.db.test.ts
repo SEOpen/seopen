@@ -18,7 +18,7 @@ const { safeFetch } = await import("@/lib/web/fetch");
 const { googleApis } = await import("@/modules/google/apis");
 const { catchUpAuditFixes, refreshPageImpressions, syncAuditFixes, syncSearchConsoleFixes } = await import("./sync");
 const { dismissFixes, markFixesApplied, onProjectDomain, reopenFix, verifyFixes } = await import("./ops");
-const { byPriority, coveredPairs, fixCounts, fixDetail, fixResultLines, fixSummary, listFixes } = await import("./queries");
+const { byPriority, coveredPairs, fixCounts, fixDetail, fixResultLines, fixSummary, listFixes, similarPairs } = await import("./queries");
 const { dueResults, pageVariants, pastLastCheckpoint } = await import("./measure");
 const { checkApplied, inspectLive, jobs } = await import("./jobs");
 
@@ -177,6 +177,40 @@ describe.skipIf(!ready)("syncing audit findings", () => {
       await syncAuditFixes(crawl, pair(), both);
       expect((await one("duplicate-content", A)).status).toBe("applied");
       expect(await one("duplicate-content", B)).toMatchObject({ status: "resolved", evidence: { covered_by: A } });
+    });
+
+    /** A finished crawl stored with these similar-content findings, as the audit page and the list read them. */
+    async function storedCrawl(scope: { workspaceId: number; projectId: number }, found: ReturnType<typeof pair>) {
+      const [crawl] = await db.insert(s.auditCrawls).values({ ...scope, status: "done", target: "fix.example", maxPages: 100, finishedAt: new Date() }).returning();
+      if (found.length) await db.insert(s.auditIssues).values(found.map((f) => ({ workspaceId: scope.workspaceId, crawlId: crawl.id, code: f.code, url: f.url, detail: f.detail })));
+      return crawl;
+    }
+
+    it("counts a pair as one fix even when the first sync stored only one record", async () => {
+      const { scope, crawl, rows } = await seed();
+      await syncAuditFixes(crawl, pair(), both);
+      expect(await rows()).toHaveLength(1);
+      expect(await similarPairs(scope, await storedCrawl(scope, pair()))).toEqual({ all: 1, open: 1 });
+    });
+
+    it("leaves out a page whose closest match pairs with another, and a pair whose fix moved on", async () => {
+      const { scope, crawl, one } = await seed();
+      const C = "https://fix.example/blog/other/";
+      // A points at B, but B and C are each other's closest match: one pair, not two.
+      const found = [finding("duplicate-content", A, `${B} (8 of 10)`), finding("duplicate-content", B, `${C} (8 of 10)`), finding("duplicate-content", C, `${B} (8 of 10)`)];
+      await syncAuditFixes(crawl, found, [A, B, C]);
+      const stored = await storedCrawl(scope, found);
+      expect(await similarPairs(scope, stored)).toEqual({ all: 1, open: 1 });
+      // Once its fix is applied the pair is no longer open, though the crawl still found it.
+      fetched("");
+      const carrier = (await one("duplicate-content", C)) ?? (await one("duplicate-content", B));
+      await markFixesApplied(scope, actor, { ids: [carrier.id] });
+      expect(await similarPairs(scope, stored)).toEqual({ all: 1, open: 0 });
+    });
+
+    it("finds no pairs in a crawl without similar pages", async () => {
+      const { scope } = await seed();
+      expect(await similarPairs(scope, await storedCrawl(scope, []))).toEqual({ all: 0, open: 0 });
     });
 
     it("keeps the folded record out of Done and every count, and lets the kept one name it", async () => {

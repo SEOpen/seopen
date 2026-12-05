@@ -25,15 +25,24 @@ export function fixesFigures(counts: Record<FixStatus, number>, agentCanFix: num
   ];
 }
 
-/** The Fixes page's opening line. Pure, so "nothing to do" is a real answer and it's cheap to test. */
-export function fixesSentence(domain: string, counts: Record<FixStatus, number>, agentCanFix: number, latestLine: string | null): string {
+/** Why the list can count fewer than the audit's errors: a pair of similar pages is one fix. */
+export function pairsLine(pairs: number): string {
+  return pairs === 1 ? "A pair of similar pages counts as one fix." : `${pairs.toLocaleString("en-US")} pairs of similar pages count as one fix each.`;
+}
+
+/**
+ * The Fixes page's opening line. Pure, so "nothing to do" is a real answer and it's cheap to test.
+ * `openPairs` is how many open fixes each stand for a pair of similar pages (`similarPairs`).
+ */
+export function fixesSentence(domain: string, counts: Record<FixStatus, number>, agentCanFix: number, latestLine: string | null, openPairs = 0): string {
   if (latestLine) return latestLine;
   const open = counts.open;
   const moving = counts.applied + counts.live;
   if (open) {
     const code = agentCanFix === open ? (open === 1 ? " It can be changed in the code." : " All of them can be changed in the code.") : agentCanFix ? ` ${agentCanFix.toLocaleString("en-US")} can be changed in the code.` : "";
     const also = moving ? ` ${moving.toLocaleString("en-US")} ${moving === 1 ? "change is" : "changes are"} being checked.` : "";
-    return `${open.toLocaleString("en-US")} ${open === 1 ? "thing is" : "things are"} worth fixing on ${domain}.${code}${also}`;
+    const pairs = openPairs > 0 ? ` ${pairsLine(openPairs)}` : "";
+    return `${open.toLocaleString("en-US")} ${open === 1 ? "thing is" : "things are"} worth fixing on ${domain}.${code}${also}${pairs}`;
   }
   if (moving) return `Nothing new to fix on ${domain}, and ${moving.toLocaleString("en-US")} ${moving === 1 ? "change is" : "changes are"} being checked.`;
   if (counts.measured || counts.resolved) return `Nothing to fix on ${domain} right now.`;

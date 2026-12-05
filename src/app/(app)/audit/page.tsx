@@ -38,7 +38,7 @@ import { issueSummary, latestLighthouse, listCrawls, resolveCrawl, statusBreakdo
 import { splitSiteWide } from "@/modules/audit/site-wide";
 import { CATEGORIES, SEVERITIES, SEVERITY_LABEL, type Category } from "@/modules/audit/taxonomy";
 import { estimateCrawlCost } from "@/modules/audit/transform";
-import { fixCounts } from "@/modules/fixes/queries";
+import { fixCounts, similarPairs } from "@/modules/fixes/queries";
 
 export const metadata = { title: "Site audit" };
 
@@ -76,7 +76,7 @@ export default async function AuditPage() {
     latestLighthouse(projectScope(project)),
   ]);
   const access = crawl ? readAccessReport(crawl.summary) : null;
-  const [summary, status, fixes] = crawl ? await Promise.all([issueSummary(crawl, previous), statusBreakdown(crawl), fixCounts(projectScope(project))]) : [null, null, null];
+  const [summary, status, fixes, pairs] = crawl ? await Promise.all([issueSummary(crawl, previous), statusBreakdown(crawl), fixCounts(projectScope(project)), similarPairs(projectScope(project), crawl)]) : [null, null, null, null];
   // Notices on nearly every page come from the shared template; they fold away so a new issue isn't buried under them.
   const issues = splitSiteWide(summary?.rows ?? [], crawl?.pagesCrawled);
   // The same reading as Overview, so a crawl someone cancelled isn't a failure here either.
@@ -165,7 +165,7 @@ export default async function AuditPage() {
                 }
               >
                 <TopIssues rows={issues.rest.filter((r) => r.count > 0).slice(0, 8)} />
-                {!!fixes?.open && <FixesNext />}
+                {!!fixes?.open && <FixesNext pairs={pairs?.all} />}
               </Section>
               {issues.siteWide.length > 0 && (
                 <SiteWideNotices count={issues.siteWide.length}>

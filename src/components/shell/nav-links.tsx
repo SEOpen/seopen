@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Link2,
+  Lock,
   MapPin,
   MessageSquareQuote,
   Plug,
@@ -62,6 +63,24 @@ export function RowMark({ active }: { active?: boolean }) {
   return active ? <span aria-hidden className="size-1.5 shrink-0 rounded-[1px] bg-accent-fill rail:hidden" /> : null;
 }
 
+/**
+ * A module the plan doesn't include, marked on its row before a click finds out. A lock, not the words:
+ * a label as long as "Keyword research" leaves no room for them in the sidebar. The words are its name,
+ * and the row's tooltip. The rail has no room for either.
+ */
+function PlanMark({ text }: { text?: string }) {
+  if (!text) return null;
+  return (
+    <span className="ml-auto flex shrink-0 items-center rail:hidden">
+      <Lock aria-hidden className="size-3.5 text-muted" strokeWidth={1.5} />
+      <span className="sr-only">{text}</span>
+    </span>
+  );
+}
+
+/** A row's tooltip: its label, and the plan mark when it has one. */
+const rowTitle = (item: NavGroup["items"][number]) => (item.badge ? `${item.label} (${item.badge})` : item.label);
+
 /** The sidebar's rows. In their own file so the marketing site's app mockups draw the same rows without the sidebar's client code. */
 export function NavLinks({ groups, label = "Main", onOpen }: { groups: NavGroup[]; label?: string; /** Rows become buttons that call this, not links: the site's working demo. */ onOpen?: (item: NavGroup["items"][number]) => void }) {
   return (
@@ -83,10 +102,11 @@ export function NavLinks({ groups, label = "Main", onOpen }: { groups: NavGroup[
               if (onOpen) {
                 return (
                   <li key={item.label}>
-                    <button type="button" onClick={() => onOpen(item)} title={item.label} aria-current={item.active ? "page" : undefined} className={cn(rowClass, "w-full cursor-pointer text-left", item.active ? current : idle)}>
+                    <button type="button" onClick={() => onOpen(item)} title={rowTitle(item)} aria-current={item.active ? "page" : undefined} className={cn(rowClass, "w-full cursor-pointer text-left", item.active ? current : idle)}>
                       <RowMark active={item.active} />
                       <Icon aria-hidden className={cn(railIcon, item.active && "text-accent")} strokeWidth={1.5} />
                       <span className="min-w-0 truncate rail:sr-only">{item.label}</span>
+                      <PlanMark text={item.badge} />
                     </button>
                   </li>
                 );
@@ -94,10 +114,11 @@ export function NavLinks({ groups, label = "Main", onOpen }: { groups: NavGroup[
               return (
                 <li key={item.label}>
                   {/* prefetch off: opening /projects/<id> switches the project cookie, so a prefetch must never reach it. */}
-                  <Link href={item.href} prefetch={false} title={item.label} aria-current={item.active ? "page" : undefined} className={cn(rowClass, item.active ? current : idle)}>
+                  <Link href={item.href} prefetch={false} title={rowTitle(item)} aria-current={item.active ? "page" : undefined} className={cn(rowClass, item.active ? current : idle)}>
                     <RowMark active={item.active} />
                     <Icon aria-hidden className={cn(railIcon, item.active && "text-accent")} strokeWidth={1.5} />
                     <span className="min-w-0 truncate rail:sr-only">{item.label}</span>
+                    <PlanMark text={item.badge} />
                   </Link>
                 </li>
               );

@@ -21,6 +21,8 @@ import { zonedJobTime } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone } from "@/lib/workspace/current";
+import { AutoRefresh } from "@/modules/audit/components/auto-refresh";
+import type { AuditDashboardData } from "@/modules/audit/dashboard";
 import { ClicksPanel } from "./clicks-panel";
 import { buildHeadlines, finishLine, HEADLINE_MODULES, waitingEmpty } from "./dashboard-headlines";
 import { loadFailures, loadModules, withFailures } from "./dashboard-load";
@@ -112,9 +114,12 @@ async function Modules({ project }: { project: Project }) {
   const locked = first ? !!(await projectActionRefusal(projectScope(project))) : false;
   const finish = finishLine(results, timeZone, undefined, free);
   const notice = nothingYet && waiting.length > 0 ? waitingEmpty(project.name, { free, modules: waiting.map(({ module: m }) => m.label), time: zonedJobTime("06:00", timeZone) }) : null;
+  // A crawl in flight keeps the page fresh, as Site audit does, so its count moves and its results replace it when it ends.
+  const crawling = loaded.some(({ module, data }) => module.id === "audit" && !!(data as AuditDashboardData).running);
 
   return (
     <>
+      {crawling && <AutoRefresh seconds={10} />}
       {notice && (
         <EmptyState
           title={notice.title}

@@ -14,6 +14,14 @@ describe("fixesSentence", () => {
     expect(fixesSentence("x.com", counts({ open: 2 }), 0, null)).toBe("2 things are worth fixing on x.com.");
   });
 
+  it("says when pairs of similar pages make the count smaller than the audit's", () => {
+    expect(fixesSentence("x.com", counts({ open: 2 }), 2, null, 2)).toBe("2 things are worth fixing on x.com. All of them can be changed in the code. 2 pairs of similar pages count as one fix each.");
+    expect(fixesSentence("x.com", counts({ open: 3 }), 0, null, 1)).toBe("3 things are worth fixing on x.com. A pair of similar pages counts as one fix.");
+    // A measured result leads instead, and with nothing open there's no count to explain.
+    expect(fixesSentence("x.com", counts({ open: 2 }), 0, "Fixed 2 titles on Nov 18.", 2)).toBe("Fixed 2 titles on Nov 18.");
+    expect(fixesSentence("x.com", counts({ live: 1 }), 0, null, 1)).toBe("Nothing new to fix on x.com, and 1 change is being checked.");
+  });
+
   it("gives a calm answer when there's nothing to do", () => {
     expect(fixesSentence("x.com", counts({ live: 2 }), 0, null)).toBe("Nothing new to fix on x.com, and 2 changes are being checked.");
     expect(fixesSentence("x.com", counts({ measured: 2 }), 0, null)).toBe("Nothing to fix on x.com right now.");

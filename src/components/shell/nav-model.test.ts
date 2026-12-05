@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DOCS_ORDER } from "@/lib/docs";
 import { rules } from "@/plan-policy/rules";
-import { adminNav, withAdminExtra, appNav, appPalette, filterPalette, pageProjectId, resolveCurrentId, type NavGroup } from "./nav-model";
+import { adminNav, withAdminExtra, appNav, appPalette, filterPalette, NAV_MODULES, pageProjectId, resolveCurrentId, type NavGroup } from "./nav-model";
 
 const lit = (groups: NavGroup[]) => groups.flatMap((g) => g.items).filter((i) => i.active).map((i) => i.label);
 const labels = (groups: NavGroup[]) => groups.flatMap((g) => g.items.map((i) => i.label));
@@ -117,6 +117,18 @@ describe("appNav", () => {
   });
   it("never links anywhere with a query, because run spends", () => {
     for (const g of appNav({ count: 2, currentId: 3, pathname: "/" })) for (const i of g.items) expect(i.href).not.toContain("?");
+  });
+  it("marks the modules the plan leaves out, where this copy has plans to name", () => {
+    const nav = appNav({ count: 1, currentId: 3, pathname: "/", notIncluded: ["rank", "keywords"] });
+    const marked = nav.flatMap((g) => g.items).filter((i) => i.badge);
+    // A copy without plans includes everything, and says nothing even if asked.
+    expect(marked.map((i) => i.label)).toEqual(rules.notIncludedLabel ? ["Rankings", "Keyword research"] : []);
+    for (const i of marked) expect(i.badge).toBe(rules.notIncludedLabel);
+    expect(appNav({ count: 1, currentId: 3, pathname: "/" }).flatMap((g) => g.items).some((i) => i.badge)).toBe(false);
+  });
+  it("asks the plan about every module it lists, and nothing that isn't one", () => {
+    expect(NAV_MODULES).toEqual(expect.arrayContaining(["audit", "fixes", "google", "ga4", "rank", "keywords", "local", "ai", "backlinks", "domains"]));
+    expect(NAV_MODULES).toHaveLength(10);
   });
 });
 

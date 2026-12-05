@@ -40,6 +40,8 @@ export interface NavItem {
   label: string;
   icon: NavIconKey;
   active: boolean;
+  /** Said beside the label when the workspace's plan doesn't include the module (`rules.notIncludedLabel`). */
+  badge?: string;
 }
 
 export interface NavGroup {
@@ -72,34 +74,40 @@ export function resolveCurrentId(ids: readonly number[], candidates: { path: str
  * `noProject` works without one, so it's all that shows before the first project exists.
  * A module's own pages stay as tabs on the page, because some of them need the domain or keyword it's looking at.
  */
-const GROUPS: { label: string; modules: { href: string; label: string; icon: NavIconKey; noProject?: boolean }[] }[] = [
+const GROUPS: { label: string; modules: { href: string; label: string; icon: NavIconKey; noProject?: boolean; module?: string }[] }[] = [
   {
     label: "Domain",
     modules: [
-      { href: "/audit", label: "Site audit", icon: "audit" },
-      { href: "/fixes", label: "Fixes", icon: "fixes" },
-      { href: "/backlinks", label: "Backlinks", icon: "backlinks" },
-      { href: "/domains", label: "Domain analysis", icon: "domains", noProject: true },
+      { href: "/audit", label: "Site audit", icon: "audit", module: "audit" },
+      { href: "/fixes", label: "Fixes", icon: "fixes", module: "fixes" },
+      { href: "/backlinks", label: "Backlinks", icon: "backlinks", module: "backlinks" },
+      { href: "/domains", label: "Domain analysis", icon: "domains", noProject: true, module: "domains" },
     ],
   },
   {
     label: "SEO",
     modules: [
-      { href: "/rank", label: "Rankings", icon: "rank" },
-      { href: "/gsc", label: "Search Console", icon: "gsc" },
-      { href: "/ga4", label: "Analytics", icon: "ga4" },
-      { href: "/keywords", label: "Keyword research", icon: "keywords", noProject: true },
+      { href: "/rank", label: "Rankings", icon: "rank", module: "rank" },
+      { href: "/gsc", label: "Search Console", icon: "gsc", module: "google" },
+      { href: "/ga4", label: "Analytics", icon: "ga4", module: "ga4" },
+      { href: "/keywords", label: "Keyword research", icon: "keywords", noProject: true, module: "keywords" },
     ],
   },
-  { label: "Local", modules: [{ href: "/local", label: "Local SEO", icon: "local" }] },
+  { label: "Local", modules: [{ href: "/local", label: "Local SEO", icon: "local", module: "local" }] },
   {
     label: "AI",
     modules: [
-      { href: "/ai", label: "AI visibility", icon: "ai" },
+      { href: "/ai", label: "AI visibility", icon: "ai", module: "ai" },
       { href: "/agents", label: "MCP", icon: "mcp", noProject: true },
     ],
   },
 ];
+
+/**
+ * The plan modules the sidebar lists (`module`, the ids `rules.planIncludes` takes), so the shell can
+ * ask the plan about each one on the server and send the answer with the rest of its data.
+ */
+export const NAV_MODULES: readonly string[] = GROUPS.flatMap((g) => g.modules.flatMap((m) => (m.module ? [m.module] : [])));
 
 /**
  * The project a page is about, or null for a page about the account or the whole workspace. A
@@ -113,7 +121,11 @@ export function pageProjectId(pathname: string, ids: readonly number[], currentI
   return GROUPS.some((g) => g.modules.some((m) => !m.noProject && under(m.href, pathname))) ? currentId : null;
 }
 
-export function appNav({ count, currentId, pathname }:{ count: number | null; currentId: number | null; pathname: string }): NavGroup[] {
+/** The mark a module's row carries, or null: the plan includes it, or this copy has no plans to name. */
+const badgeFor = (module: string | undefined, notIncluded: readonly string[]) => (module && notIncluded.includes(module) && rules.notIncludedLabel ? rules.notIncludedLabel : null);
+
+/** `notIncluded`: the `NAV_MODULES` the workspace's plan leaves out, each marked with `rules.notIncludedLabel`. */
+export function appNav({ count, currentId, pathname, notIncluded = [] }: { count: number | null; currentId: number | null; pathname: string; notIncluded?: readonly string[] }): NavGroup[] {
   const id = currentId == null ? null : String(currentId);
   const named = pathProject(pathname);
   const onProjectPage = named != null && named === id;
@@ -132,7 +144,12 @@ export function appNav({ count, currentId, pathname }:{ count: number | null; cu
 
   const modules: NavGroup[] = GROUPS.map((g) => ({
     label: g.label,
-    items: g.modules.filter((m) => hasProject || m.noProject).map(({ href, label, icon }) => ({ href, label, icon, active: under(href, pathname) })),
+    items: g.modules
+      .filter((m) => hasProject || m.noProject)
+      .map(({ href, label, icon, module }) => {
+        const badge = badgeFor(module, notIncluded);
+        return { href, label, icon, active: under(href, pathname), ...(badge ? { badge } : {}) };
+      }),
   })).filter((g) => g.items.length);
 
   return [

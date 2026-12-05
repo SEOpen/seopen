@@ -14,6 +14,7 @@ const history = vi.hoisted(() => ({ current: [] as unknown[] }));
 const refusal = vi.hoisted(() => ({ current: null as Refusal | null }));
 const finished = vi.hoisted(() => ({ current: null as unknown }));
 const openFixes = vi.hoisted(() => ({ current: 0 }));
+const pairs = vi.hoisted(() => ({ current: 0 }));
 const MISSING_TITLE = { code: "missing-title", title: "Missing title", category: "content", severity: "error", count: 3, added: 0, fixed: 0 };
 const summaryRows = vi.hoisted(() => ({ current: [] as unknown[] }));
 
@@ -34,7 +35,10 @@ vi.mock("@/modules/audit/queries", async (original) => ({
   latestLighthouse: async () => null,
 }));
 
-vi.mock("@/modules/fixes/queries", () => ({ fixCounts: async () => ({ open: openFixes.current, applied: 0, live: 0, measured: 0, resolved: 0, dismissed: 0 }) }));
+vi.mock("@/modules/fixes/queries", () => ({
+  fixCounts: async () => ({ open: openFixes.current, applied: 0, live: 0, measured: 0, resolved: 0, dismissed: 0 }),
+  similarPairs: async () => ({ all: pairs.current, open: pairs.current }),
+}));
 
 const { default: AuditPage } = await import("./page");
 
@@ -122,8 +126,18 @@ describe("/audit's results", () => {
     finished.current = done;
     history.current = [done];
     openFixes.current = 3;
-    const next = find<{ href?: string }>(await open(), FixesNext);
+    pairs.current = 0;
+    const next = find<{ pairs?: number }>(await open(), FixesNext);
     expect(next).toHaveLength(1);
+    expect(next[0].props.pairs ?? 0).toBe(0);
+  });
+
+  it("say there when a pair of similar pages is one fix, so the counts differ", async () => {
+    finished.current = done;
+    history.current = [done];
+    openFixes.current = 2;
+    pairs.current = 2;
+    expect(find<{ pairs?: number }>(await open(), FixesNext)[0].props.pairs).toBe(2);
   });
 
   it("don't when nothing is on the list to fix", async () => {
