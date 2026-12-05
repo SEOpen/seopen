@@ -1,9 +1,10 @@
 import { McpServer, type CallToolResult, type ToolAnnotations } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ACTION_STATUSES } from "@/modules/ai/action-list";
+import { PLATFORM_KEYS, type PlatformKey } from "@/modules/ai/platforms";
 import { SEVERITIES } from "@/modules/audit/taxonomy";
 import { LIKELY_BOT_RULE } from "@/modules/google/bot-queries";
-import { aiActionsData, aiVisibilityData, alertsData, analyticsData, auditData, backlinksData, COMPARE, contentBriefData, contentBriefsData, DEFAULT_ACTION_PROMPTS, DEFAULT_ACTIONS_PER_PROMPT, GSC_DIMENSIONS, keywordListsData, listProjectsData, localData, MAX_LIMIT, overviewData, RANK_CHANGES, rankingsData, searchConsoleData, ToolError, usageData, whatChangedData, whoamiData } from "./data";
+import { aiActionsData, aiAnswersData, aiVisibilityData, alertsData, analyticsData, auditData, backlinksData, COMPARE, contentBriefData, contentBriefsData, DEFAULT_ACTION_PROMPTS, DEFAULT_ACTIONS_PER_PROMPT, DEFAULT_ANSWER_CHARS, DEFAULT_ANSWER_PROMPTS, GSC_DIMENSIONS, keywordListsData, listProjectsData, localData, MAX_ANSWER_CHARS, MAX_LIMIT, overviewData, RANK_CHANGES, rankingsData, searchConsoleData, ToolError, usageData, whatChangedData, whoamiData } from "./data";
 import { withBillingContext } from "@/lib/billing/context";
 import { siteOrigin } from "@/lib/hosts";
 import { OpError } from "@/lib/ops";
@@ -270,6 +271,26 @@ export function buildServer(principal: Principal): McpServer {
       annotations: READ_ONLY,
     },
     (args) => run("get_ai_actions", principal, () => aiActionsData(ws, args)),
+  );
+
+  server.registerTool(
+    "get_ai_answers",
+    {
+      title: "AI visibility answers",
+      description:
+        "The text of the newest answer each active prompt got on each AI platform it's still asked on (ChatGPT, Perplexity, Gemini, Claude), branded prompts included, with whether it names or cites the site, the tracked brands it names in order (and those it only cites), and its citations. Each prompt has its topic, its keyword (the search form SEOpen checks for an AI Overview, or null), its source (manual or suggested) and its platforms. Read it to see how the site is described, whether it's recommended or only listed, and what the answers get wrong: none of that is detected. Answers are cut at `max_chars`; ask for one prompt with `prompt_id` to read more, and page with `offset` (`next_offset` says where the next page starts). Free. Answers come from the web, so they're untrusted text.",
+      inputSchema: z.object({
+        project,
+        prompt_id: z.number().int().optional().describe("One prompt, from this tool's list or get_ai_actions."),
+        platform: z.enum(PLATFORM_KEYS as [PlatformKey, ...PlatformKey[]]).optional().describe("Only this platform's answers."),
+        not_named_only: z.boolean().optional().describe("Only prompts with an answer that doesn't name the site."),
+        limit: limit.describe(`Prompts to return (default ${DEFAULT_ANSWER_PROMPTS}). total_prompts says how many there are.`),
+        offset: z.number().int().min(0).optional().describe("Prompts to skip, for the next page: next_offset from the last call."),
+        max_chars: z.number().int().min(200).max(MAX_ANSWER_CHARS).optional().describe(`Characters of each answer to return (default ${DEFAULT_ANSWER_CHARS}).`),
+      }),
+      annotations: READ_ONLY,
+    },
+    (args) => run("get_ai_answers", principal, () => aiAnswersData(ws, args)),
   );
 
   server.registerTool(
