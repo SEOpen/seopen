@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { enqueue } from "@/lib/jobs/boss";
 import { auditCrawls, auditIssues, auditPages, auditResources, fixes, indexingPages } from "@/db/schema";
 import { ISSUES } from "@/modules/audit/taxonomy";
 import { gscByPage, gscDataRange, gscPagesPastPosition, gscPagesSincePrevious, gscQueryPagePairs, gscStrikingPages, gscTotals } from "@/modules/google/data";
@@ -143,6 +144,14 @@ export async function syncAuditFixes(crawl: { id: number; workspaceId: number; p
   if (ids("applied").length) {
     const liveCheck = { state: "fixed" as const, saw: "The latest crawl no longer finds this.", checkedAt: now.toISOString(), status: null };
     await db.update(fixes).set({ status: "live", liveAt: now, liveCheck, updatedAt: now }).where(and(inScope(fixes, scope), inArray(fixes.id, ids("applied"))));
+  }
+  // Reading the similar pages fetches them, so it runs as its own job, not inside the import.
+  if (found.some((f) => f.code === "duplicate-content")) {
+    try {
+      await enqueue("fixes.similar", { workspaceId: scope.workspaceId, projectId: scope.projectId }, { singletonKey: `fixes.similar:${scope.projectId}` });
+    } catch (err) {
+      console.error("[fixes] couldn't queue the similar-page check:", err instanceof Error ? err.message : err);
+    }
   }
   return { found: found.length, gone: gone.length };
 }

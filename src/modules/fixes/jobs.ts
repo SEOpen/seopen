@@ -10,6 +10,7 @@ import { urlInProperty } from "@/modules/google/inspect-url";
 import { GoogleNotConnectedError } from "@/modules/google/types";
 import { dueResults, pastLastCheckpoint } from "./measure";
 import { inspectForFix, recordCheck, runLiveCheck, type GoogleView } from "./ops";
+import { measureSimilarFixes } from "./similar-text";
 import { catchUpAuditFixes, refreshPageImpressions, syncSearchConsoleFixes } from "./sync";
 
 /** A run's limits: these fetch customers' sites and use Search Console's inspection quota. */
@@ -98,6 +99,19 @@ async function measure(scope: ProjectScope, now: Date) {
 
 // Background jobs for the fixes module. Names must start with "fixes.".
 export const jobs: AnyJobDef[] = [
+  defineJob<ProjectJobPayload>({
+    name: "fixes.similar",
+    // Queued by an audit sync that found similar pages: reads both live pages and the home page,
+    // free, up to PAIRS_PER_RUN pairs. A page that can't be read is left for the next sync.
+    policy: "stately",
+    retryLimit: 0,
+    expireInSeconds: 10 * 60,
+    handler: async (payload) => {
+      const scoped = await jobScope(payload);
+      if (!scoped.ok) return { skipped: scoped.reason };
+      return measureSimilarFixes(scoped.scope);
+    },
+  }),
   defineJob<ProjectJobPayload>({
     name: "fixes.daily",
     // After the Search Console sync at 07:00.
