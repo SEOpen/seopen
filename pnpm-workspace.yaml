@@ -21,3 +21,11 @@ ignoredBuiltDependencies:
   - unrs-resolver
 overrides:
   "@esbuild-kit/core-utils>esbuild": "^0.25.4"
+  # Security floors for packages that come in through other packages (Dependabot, Dec 2026). Each
+  # names only the vulnerable range, so other majors stay where they are. Drop one once nothing
+  # pulls a version below it. cross-spawn: command injection on Windows (dev only). minimatch: a
+  # cache-key bypass (dev only). dompurify: SAFE_FOR_TEMPLATES bypasses; it ships to browsers
+  # inside posthog-js.
+  "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
+  "minimatch@>=11.0.6 <=11.0.9": "^11.0.10"
+  "dompurify@<3.5.0": "^3.5.0"
