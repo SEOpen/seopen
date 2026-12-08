@@ -15,6 +15,8 @@ import { testDb } from "@/db/test-db";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/jobs/boss", () => ({ enqueue: vi.fn(async () => "job") }));
+// Test domains are made up, so the DNS check answers here instead of the network.
+vi.mock("@/lib/web/domain-exists", async (original) => ({ ...(await original<typeof import("@/lib/web/domain-exists")>()), checkDomainExists: async () => "exists" }));
 // Signing in sends nothing here, whatever sign-up the copy has.
 vi.mock("@/public-signup/server", async (original) => {
   const m = await original<typeof import("@/public-signup/server")>();

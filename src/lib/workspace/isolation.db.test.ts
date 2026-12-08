@@ -34,6 +34,8 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ refresh: () => {}, revalidatePath: () => {}, revalidateTag: () => {}, cacheLife: () => {}, cacheTag: () => {} }));
 vi.mock("@/lib/jobs/boss", () => ({ enqueue: vi.fn(async () => "job") }));
+// Test domains are made up, so the DNS check answers here instead of the network.
+vi.mock("@/lib/web/domain-exists", async (original) => ({ ...(await original<typeof import("@/lib/web/domain-exists")>()), checkDomainExists: async () => "exists" }));
 
 const ready = await testDb();
 

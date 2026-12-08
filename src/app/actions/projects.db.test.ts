@@ -9,8 +9,11 @@ process.env.SEOPEN_SECRET_KEY ??= randomBytes(32).toString("base64");
 
 const state = vi.hoisted(() => ({ ws: 0 }));
 const enqueue = vi.hoisted(() => vi.fn(async () => "job"));
+/** What the DNS check answers: test domains are made up, so it doesn't ask the network. */
+const dns = vi.hoisted(() => ({ answer: "exists" as "exists" | "missing" | "unknown" }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/web/domain-exists", async (original) => ({ ...(await original<typeof import("@/lib/web/domain-exists")>()), checkDomainExists: async () => dns.answer }));
 vi.mock("@/lib/auth/session", () => ({ requireSession: async () => ({ id: "test-user" }), getCurrentUser: async () => ({ id: "test-user" }) }));
 vi.mock("@/lib/workspace/current", async () => {
   const { db } = await import("@/db");
@@ -109,6 +112,30 @@ describe.skipIf(!ready)("createProjectFromForm", () => {
     expect(result?.error).toBeTruthy();
     expect(result?.values?.gscProperty).toBe("sc-domain:alphanote.example");
     expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("creates no project for a domain DNS has no address for, and says so before any audit", async () => {
+    dns.answer = "missing";
+    try {
+      const values = newProject();
+      const result = await createProjectFromForm(null, values);
+      expect(result?.error).toBe(`We couldn't find ${values.get("domain")}. Check the spelling, and that the site is live.`);
+      const [row] = await db.select().from(s.projects).where(eq(s.projects.domain, String(values.get("domain"))));
+      expect(row).toBeUndefined();
+      expect(enqueue).not.toHaveBeenCalled();
+    } finally {
+      dns.answer = "exists";
+    }
+  });
+
+  it("still creates the project when the DNS lookup itself fails", async () => {
+    dns.answer = "unknown";
+    try {
+      const { row } = await create(newProject());
+      expect(row).toBeDefined();
+    } finally {
+      dns.answer = "exists";
+    }
   });
 });
 

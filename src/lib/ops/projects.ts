@@ -13,6 +13,7 @@ import { inScope, type ProjectScope, type WorkspaceScope } from "@/lib/workspace
 import { anyCheckRunning } from "@/lib/workspace/running";
 import { OpError, plural, refused, type Actor, type OpOptions } from ".";
 import { hooks } from "@/plan-policy/hooks";
+import { checkDomainExists, domainMissingMessage } from "@/lib/web/domain-exists";
 
 /** A registrable host name: labels of letters, digits and hyphens, ending in a letter TLD (or punycode). */
 const PROJECT_DOMAIN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
@@ -115,6 +116,8 @@ export async function createProjectOp(
   if (!gate.ok) throw new OpError(gate.message);
   const siteTaken = await hooks.siteRefusal(ws.workspaceId, values.domain, { dryRun: opts.dryRun });
   if (siteTaken) throw refused(siteTaken);
+  // A mistyped domain otherwise shows up as the first audit failing ("Domain Not Found").
+  if ((await checkDomainExists(values.domain)) === "missing") throw new OpError(domainMissingMessage(values.domain));
   if (opts.dryRun) {
     const also = comps.length ? `, with ${plural(comps.length, "competitor")}` : "";
     return { dryRun: true, projectId: null, domain: values.domain, competitors: comps, message: `Would create the project ${values.name} (${values.domain})${also}.` };

@@ -25,6 +25,7 @@ import { setUmamiSite } from "@/modules/umami/actions";
 import { rankPlaceChanged } from "@/modules/rank/ops";
 import { requireSession } from "@/lib/auth/session";
 import { hooks } from "@/plan-policy/hooks";
+import { checkDomainExists, domainMissingMessage } from "@/lib/web/domain-exists";
 
 export async function selectProject(id: number) {
   await requireSession();
@@ -138,6 +139,7 @@ export async function saveProjectFromForm(id: number, _prev: ProjectFormState, f
   if (newSite) {
     const taken = await hooks.siteRefusal(scope.workspaceId, input.domain);
     if (taken) return { error: taken.message, values: typed(formData) };
+    if ((await checkDomainExists(input.domain)) === "missing") return { error: domainMissingMessage(input.domain), values: typed(formData) };
   }
   await db
     .update(projects)
