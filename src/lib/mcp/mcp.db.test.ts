@@ -14,6 +14,8 @@ import { rules } from "@/plan-policy/rules";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/jobs/boss", () => ({ enqueue: vi.fn(async () => "job") }));
+// Test domains are made up, so the DNS check answers here instead of the network.
+vi.mock("@/lib/web/domain-exists", async (original) => ({ ...(await original<typeof import("@/lib/web/domain-exists")>()), checkDomainExists: async () => "exists" }));
 vi.mock("@/lib/web/fetch", async (original) => ({ ...(await original<typeof import("@/lib/web/fetch")>()), safeFetch: vi.fn() }));
 vi.mock("@/modules/google/apis", async (original) => {
   const real = await original<typeof import("@/modules/google/apis")>();
