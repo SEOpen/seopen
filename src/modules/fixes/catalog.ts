@@ -270,7 +270,8 @@ export function plainIssue(fix: { code: string; url: string; detail: string | nu
       const def = ISSUES[fix.code];
       const title = def?.title ?? fix.code;
       const match = fix.code === "duplicate-content" ? similarMatch(fix.detail) : null;
-      if (match) return `${path}: ${title} (closest match: ${match.url}, ${match.similarity} of 10 alike, 10 is identical${moreSimilar(match.more)}).`;
+      const measured = match ? similarTextLine(fix.evidence) : null;
+      if (match) return `${path}: ${title} (closest match: ${match.url}, ${match.similarity} of 10 alike, 10 is identical${moreSimilar(match.more)}).${measured ? ` ${measured}` : ""}`;
       const label = def?.detailLabel;
       return `${path}: ${title}${fix.detail ? ` (${label ? `${label.toLowerCase()}: ` : ""}${fix.detail})` : ""}.`;
     }
@@ -293,6 +294,18 @@ export function linkedFrom(evidence: Record<string, unknown> | null | undefined)
   return Array.isArray(v) ? v.filter((u): u is string => typeof u === "string" && u.length > 0) : [];
 }
 
+/**
+ * What SEOpen measured on a similar-content pair's live pages (`evidence.similar_text`, from
+ * similar-text.ts), as a sentence; null before it's measured. A measurement, never a verdict.
+ */
+export function similarTextLine(evidence: Record<string, unknown> | null | undefined): string | null {
+  const m = evidence?.similar_text as Record<string, unknown> | undefined;
+  if (!m || typeof m.own_shared_pct !== "number" || typeof m.site_wide_pct !== "number" || typeof m.reference !== "string") return null;
+  const sample = typeof m.sample === "string" && m.sample ? `, such as “${m.sample}”` : "";
+  const where = m.reference === "/" ? "the home page" : m.reference;
+  return `Read from both live pages: ${m.own_shared_pct}% of their own wording is the same${sample}. ${m.site_wide_pct}% of this page's text is also on ${where}, so it's text the site repeats.`;
+}
+
 /** The other pages past the closest match that the crawl also found alike: ", and 2 more similar pages". */
 const moreSimilar = (n: number) => (n ? `, and ${n} more similar ${n === 1 ? "page" : "pages"}` : "");
 
@@ -307,7 +320,8 @@ export function issueLine(fix: { code: string; url: string; detail: string | nul
   }
   if (!fix.detail) return page;
   const match = fix.code === "duplicate-content" ? similarMatch(fix.detail) : null;
-  if (match) return `${page}. Closest match: ${pathOf(match.url)}, ${match.similarity} of 10 alike (10 is identical)${moreSimilar(match.more)}`;
+  const measured = match ? similarTextLine(fix.evidence) : null;
+  if (match) return `${page}. Closest match: ${pathOf(match.url)}, ${match.similarity} of 10 alike (10 is identical)${moreSimilar(match.more)}${measured ? `. ${measured}` : ""}`;
   const label = ISSUES[fix.code]?.detailLabel;
   return `${page}. ${label ? `${label}: ` : ""}${fix.detail}`;
 }

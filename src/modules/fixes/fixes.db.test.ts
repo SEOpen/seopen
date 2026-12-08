@@ -21,6 +21,8 @@ const { dismissFixes, markFixesApplied, onProjectDomain, reopenFix, verifyFixes 
 const { byPriority, coveredPairs, fixCounts, fixDetail, fixResultLines, fixSummary, listFixes, similarPairs } = await import("./queries");
 const { dueResults, pageVariants, pastLastCheckpoint } = await import("./measure");
 const { checkApplied, inspectLive, jobs } = await import("./jobs");
+const { measureSimilarFixes } = await import("./similar-text");
+const { enqueue } = await import("@/lib/jobs/boss");
 
 const fetched = (html: string, status = 200) => vi.mocked(safeFetch).mockResolvedValue({ url: "", status, headers: {}, body: html, truncated: false, redirects: [], ms: 1 });
 const actor = { userId: "u1", source: "mcp" as const };
@@ -211,6 +213,54 @@ describe.skipIf(!ready)("syncing audit findings", () => {
     it("finds no pairs in a crawl without similar pages", async () => {
       const { scope } = await seed();
       expect(await similarPairs(scope, await storedCrawl(scope, []))).toEqual({ all: 0, open: 0 });
+    });
+
+    describe("reading the pair's live pages", () => {
+      /** A made-up site: its template on every page, and each page's own words in <main>. */
+      const site = (main: string) =>
+        `<html><body><header><nav><ul><li>Services</li><li>Pricing</li><li>About us</li><li>Contact</li></ul></nav></header><main>${main}</main><section><h2>Book a free call this week</h2><p>Tell us about your site and we will send a short plan within two working days, with prices and a timeline you can share.</p></section><footer><p>Fix Example Ltd, 1 Sample Road. Open Monday to Friday, nine until five, and closed on public holidays.</p></footer></body></html>`;
+      const seoPage = site("<h1>SEO services</h1><p>We audit your site, fix the technical problems we find, and write the pages your customers search for. Most projects start with a two week audit and a written plan, then monthly work on content and links that you can stop at any time.</p>");
+      const localPage = site("<h1>Local SEO</h1><p>For businesses with a shop or a service area, we set up and improve your Google Business Profile, gather reviews, and build pages for each town you serve so nearby searches find you before the chains do. Reports arrive each month with calls, directions and bookings from the map.</p>");
+      const home = site("<h1>Fix Example</h1><p>A small web agency.</p>");
+
+      async function pairWithCrawl() {
+        const ctx = await seed();
+        await db.insert(s.fixes).values([{ ...ctx.scope, source: "audit", code: "duplicate-content", url: A, detail: `${B} (8 of 10)`, status: "open" }]);
+        const [crawl] = await db.insert(s.auditCrawls).values({ ...ctx.scope, status: "done", target: "fix.example", maxPages: 100, finishedAt: new Date() }).returning();
+        await db.insert(s.auditPages).values([A, B, "https://fix.example/"].map((url) => ({ workspaceId: ctx.scope.workspaceId, crawlId: crawl.id, url, statusCode: 200, depth: url.endsWith("example/") ? 0 : 1 })));
+        return ctx;
+      }
+      const serve = (pages: Record<string, string>) =>
+        vi.mocked(safeFetch).mockImplementation(async (url: string) => (pages[url] ? { url, status: 200, headers: {}, body: pages[url], truncated: false, redirects: [], ms: 1 } : { url, status: 404, headers: {}, body: "", truncated: false, redirects: [], ms: 1 }));
+
+      it("stores what the two pages share, and the fix's line says it", async () => {
+        const { scope, one } = await pairWithCrawl();
+        serve({ [A]: seoPage, [B]: localPage, "https://fix.example/": home });
+        expect(await measureSimilarFixes(scope, new Date("2026-12-08T12:00:00Z"))).toMatchObject({ measured: 1 });
+        const fix = await one("duplicate-content", A);
+        expect(fix.evidence).toMatchObject({ similar_text: { own_shared_pct: 0, reference: "/", sample: null } });
+        expect((fix.evidence as { similar_text: { site_wide_pct: number } }).similar_text.site_wide_pct).toBeGreaterThan(40);
+        expect(fixSummary(fix).issue).toContain("0% of their own wording is the same");
+        // Measured once per sync: a second run finds nothing left to read.
+        expect(await measureSimilarFixes(scope)).toMatchObject({ measured: 0 });
+      });
+
+      it("stores nothing when a page can't be read, so no 0% is made up", async () => {
+        const { scope, one } = await pairWithCrawl();
+        serve({ [A]: seoPage, "https://fix.example/": home });
+        expect(await measureSimilarFixes(scope)).toMatchObject({ measured: 0 });
+        expect((await one("duplicate-content", A)).evidence).toBeNull();
+      });
+
+      it("is queued by a sync that found similar pages, and not by one that didn't", async () => {
+        const { crawl } = await seed();
+        vi.mocked(enqueue).mockClear();
+        await syncAuditFixes(crawl, pair(), both);
+        expect(vi.mocked(enqueue)).toHaveBeenCalledWith("fixes.similar", { workspaceId: crawl.workspaceId, projectId: crawl.projectId }, expect.anything());
+        vi.mocked(enqueue).mockClear();
+        await syncAuditFixes(crawl, [finding("missing-title", A)], [A]);
+        expect(vi.mocked(enqueue)).not.toHaveBeenCalledWith("fixes.similar", expect.anything(), expect.anything());
+      });
     });
 
     it("keeps the folded record out of Done and every count, and lets the kept one name it", async () => {
