@@ -10,6 +10,7 @@ import { anchorDay, pageVariants } from "./measure";
 import { coveredBy, foldPairs } from "./pairs";
 import { latestResult, resultLines, storedResult, visitsMeaning, type MeasuredFix, type ResultLine } from "./results";
 import { organicVisits, type CheckpointVisits, type VisitsSource } from "./visits";
+import { GOOGLE_AI_MEANING, googleAiFigures, type CheckpointAi } from "./google-ai";
 
 export type Fix = typeof fixes.$inferSelect;
 
@@ -229,7 +230,7 @@ function crawlBehindNote(f: Pick<Fix, "liveCheck">, crawledAt: Date | null): { n
 
 /** Everything an agent needs to make the change. */
 export async function fixDetail(scope: ProjectScope, f: Fix, opts: { showResults: boolean }) {
-  const [page, queries, visits] = await Promise.all([crawledPage(scope, f.url), topQueriesFor(scope, f.url), opts.showResults ? organicVisits(scope, [f]) : null]);
+  const [page, queries, visits, ai] = await Promise.all([crawledPage(scope, f.url), topQueriesFor(scope, f.url), opts.showResults ? organicVisits(scope, [f]) : null, opts.showResults ? googleAiFigures(scope, [f]) : null]);
   return {
     ...fixSummary(f),
     why_it_matters: whyItMatters(f.code),
@@ -243,18 +244,23 @@ export async function fixDetail(scope: ProjectScope, f: Fix, opts: { showResults
     applied: f.appliedAt ? { at: f.appliedAt.toISOString(), via: f.appliedVia, commit: f.appliedCommit, note: f.appliedNote, files: f.appliedFiles } : null,
     live: f.liveCheck ? { state: f.liveCheck.state, saw: f.liveCheck.saw, checked_at: f.liveCheck.checkedAt, live_at: f.liveAt?.toISOString() ?? null } : null,
     google_recrawled_at: f.recrawledAt?.toISOString() ?? null,
-    results: opts.showResults ? resultView(f, visits?.visits.get(f.id), visits?.source) : undefined,
+    results: opts.showResults ? resultView(f, visits?.visits.get(f.id), visits?.source, ai?.get(f.id)) : undefined,
     results_note: opts.showResults ? undefined : "Before and after reports at 7, 14 and 28 days are on the Starter plan and up. They're already being measured, so upgrading shows them straight away.",
   };
 }
 
-/** Each checkpoint measured so far, in words and numbers, with Plausible's or Umami's visits when the project reads from one (`plausible_visits` or `umami_visits`). `moved_before_live` marks a move that mostly came before the change went live. */
-export function resultView(f: Pick<Fix, "results">, visits?: Record<string, CheckpointVisits>, source: VisitsSource = "plausible") {
+/**
+ * Each checkpoint measured so far, in words and numbers, with Plausible's or Umami's visits when the
+ * project reads from one (`plausible_visits` or `umami_visits`), and Search Console's AI Overview and
+ * AI Mode figures when they cover its days (`google_ai`). `moved_before_live` marks a move that mostly
+ * came before the change went live.
+ */
+export function resultView(f: Pick<Fix, "results">, visits?: Record<string, CheckpointVisits>, source: VisitsSource = "plausible", ai?: Record<string, CheckpointAi>) {
   return Object.values(f.results ?? {})
     .sort((a, b) => a.days - b.days)
     .map((r) => {
       const { reading, earlier, sentence } = storedResult(r, f.results);
-      return { days: r.days, sentence, direction: reading.direction, change_percent: reading.change, metric: reading.metric, before: r.before, after: r.after, site_change_percent: reading.siteChange, ...(earlier ? { moved_before_live: true } : {}), ...(visits?.[String(r.days)] ? { [`${source}_visits`]: { ...visits[String(r.days)], counts: visitsMeaning(source) } } : {}) };
+      return { days: r.days, sentence, direction: reading.direction, change_percent: reading.change, metric: reading.metric, before: r.before, after: r.after, site_change_percent: reading.siteChange, ...(earlier ? { moved_before_live: true } : {}), ...(visits?.[String(r.days)] ? { [`${source}_visits`]: { ...visits[String(r.days)], counts: visitsMeaning(source) } } : {}), ...(ai?.[String(r.days)] ? { google_ai: { ...ai[String(r.days)], counts: GOOGLE_AI_MEANING } } : {}) };
     });
 }
 

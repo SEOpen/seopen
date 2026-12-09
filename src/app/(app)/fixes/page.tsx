@@ -30,6 +30,7 @@ import { coveredPairs, fixCounts, fixResultLines, listFixes, loggedChanges, open
 import { latestResult, measuringLine, storedResult, visitsMeaning, visitsSentence } from "@/modules/fixes/results";
 import { refreshesPage, refreshHref } from "@/modules/fixes/refresh";
 import { organicVisits, type CheckpointVisits, type VisitsSource } from "@/modules/fixes/visits";
+import { googleAiFigures, googleAiSentence, type CheckpointAi } from "@/modules/fixes/google-ai";
 
 export const metadata = { title: "Fixes" };
 
@@ -46,11 +47,12 @@ const STATUS_LABEL: Record<string, { label: string; tone: "neutral" | "good" | "
   dismissed: { label: "Dismissed", tone: "neutral" },
 };
 
-function FixRow({ fix, projectId, reports, visits, visitsSource, covers, timeZone }: { fix: Fix; projectId: number; reports: boolean; visits?: Record<string, CheckpointVisits>; visitsSource: VisitsSource; covers?: string[]; timeZone: string }) {
+function FixRow({ fix, projectId, reports, visits, visitsSource, ai, covers, timeZone }: { fix: Fix; projectId: number; reports: boolean; visits?: Record<string, CheckpointVisits>; visitsSource: VisitsSource; ai?: Record<string, CheckpointAi>; covers?: string[]; timeZone: string }) {
   const status = STATUS_LABEL[fix.status] ?? STATUS_LABEL.open;
   const alsoCovers = coversLine(covers ?? []);
   const latest = reports ? latestResult(fix.results) : null;
   const latestVisits = latest ? visits?.[String(latest.days)] : undefined;
+  const latestAi = latest && ai?.[String(latest.days)] ? googleAiSentence(latest, ai[String(latest.days)]) : null;
   const seen = progressLine(fix, timeZone);
   const measuring = measuringLine(fix);
   const manual = isManualCode(fix.code);
@@ -68,6 +70,7 @@ function FixRow({ fix, projectId, reports, visits, visitsSource, covers, timeZon
       {measuring && <p className="max-w-[72ch] text-xs text-muted">{measuring}</p>}
       {latest && <p className="max-w-[72ch] text-sm">{storedResult(latest, fix.results).sentence}</p>}
       {latest && latestVisits && <p className="max-w-[72ch] text-sm text-secondary">{visitsSentence(latest, latestVisits, visitsSource)}</p>}
+      {latestAi && <p className="max-w-[72ch] text-sm text-secondary">{latestAi}</p>}
       {fix.appliedCommit && <p title={fix.appliedCommit} className="text-xs text-muted [overflow-wrap:anywhere]">Commit <span className="data">{shortCommit(fix.appliedCommit)}</span></p>}
       <div className="flex flex-wrap items-start gap-2">
         {fix.status === "open" && <RowAction action={markAppliedAction.bind(null, projectId)} id={fix.id} label={APPLY_LABEL} />}
@@ -106,7 +109,10 @@ export default async function FixesPage({ searchParams }: PageProps<"/fixes">) {
   const pairsNow = doneCrawls(scope, 1).then(([crawl]) => (crawl ? similarPairs(scope, crawl) : { all: 0, open: 0 }));
   const [counts, list, logged, billing, agentCanFix, timeZone, pairs] = await Promise.all([fixCounts(scope, { notSource: "manual" }), listFixes(scope, { status: tab.statuses, notSource: "manual" }, 100), loggedChanges(scope), loadBillingWorkspace(project.workspaceId), openInCodeCount(scope), currentTimeZone(), pairsNow]);
   const reports = canSeeFixReports(billing);
-  const [[lines, visits], covers] = await Promise.all([reports ? Promise.all([fixResultLines(scope), organicVisits(scope, [...list.rows, ...logged.rows])]) : ([[], null] as const), coveredPairs(scope, list.rows.filter((f) => f.code === "duplicate-content").map((f) => f.url))]);
+  const [[lines, visits, ai], covers] = await Promise.all([
+    reports ? Promise.all([fixResultLines(scope), organicVisits(scope, [...list.rows, ...logged.rows]), googleAiFigures(scope, [...list.rows, ...logged.rows])]) : ([[], null, null] as const),
+    coveredPairs(scope, list.rows.filter((f) => f.code === "duplicate-content").map((f) => f.url)),
+  ]);
   const empty = !Object.values(counts).some(Boolean);
   const tabCount = (t: (typeof TABS)[number]) => t.statuses.reduce((n, s) => n + counts[s], 0);
 
@@ -167,7 +173,7 @@ export default async function FixesPage({ searchParams }: PageProps<"/fixes">) {
             {list.rows.length ? (
               <ul className="mt-2 divide-y divide-line-soft">
                 {list.rows.map((f) => (
-                  <FixRow key={f.id} fix={f} projectId={project.id} reports={reports} visits={visits?.visits.get(f.id)} visitsSource={visits?.source ?? "plausible"} covers={covers.get(f.url)} timeZone={timeZone} />
+                  <FixRow key={f.id} fix={f} projectId={project.id} reports={reports} visits={visits?.visits.get(f.id)} visitsSource={visits?.source ?? "plausible"} ai={ai?.get(f.id)} covers={covers.get(f.url)} timeZone={timeZone} />
                 ))}
               </ul>
             ) : (
@@ -183,7 +189,7 @@ export default async function FixesPage({ searchParams }: PageProps<"/fixes">) {
         {logged.rows.length ? (
           <ul className="divide-y divide-line-soft">
             {logged.rows.map((f) => (
-              <FixRow key={f.id} fix={f} projectId={project.id} reports={reports} visits={visits?.visits.get(f.id)} visitsSource={visits?.source ?? "plausible"} timeZone={timeZone} />
+              <FixRow key={f.id} fix={f} projectId={project.id} reports={reports} visits={visits?.visits.get(f.id)} visitsSource={visits?.source ?? "plausible"} ai={ai?.get(f.id)} timeZone={timeZone} />
             ))}
           </ul>
         ) : (
