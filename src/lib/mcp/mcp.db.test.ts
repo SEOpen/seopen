@@ -423,6 +423,68 @@ describe.skipIf(!ready)("MCP endpoint", () => {
       expect(pages.rows.map((r) => r.page)).toEqual([page("/cont-guide")]);
     });
 
+    it("get_search_console gives the AI Overview and AI Mode figures beside the totals, and by page with scope google_ai", async () => {
+      const A = await seedWorkspace("gai");
+      const ac = await connect(A.key, "modern");
+      const scope = { workspaceId: A.ws.id, projectId: A.project.id };
+      const page = (path: string) => `https://${A.project.domain}${path}`;
+      type Out = { isError?: boolean; google_ai?: Record<string, unknown>; rows: Record<string, unknown>[]; totals: { current: Record<string, unknown>; previous: Record<string, unknown> | null } };
+      const read = async (args: Record<string, unknown> = {}) => (await call(ac, "get_search_console", args)).structuredContent as Out;
+
+      // Before the first read it says so, and never reports zeros.
+      expect((await read()).google_ai).toEqual({ available: false, message: "Not read yet. The next Search Console sync reads them.", note: expect.any(String) });
+
+      // Read through Oct 26. Days with no row had no AI impressions.
+      await db.insert(s.googleSyncState).values({ ...scope, source: "gsc_ai", property: A.project.gscProperty!, status: "ok", latestDate: "2026-10-26", backfillDone: true });
+      const metrics = (clicks: number, impressions: number) => ({ clicks, impressions, ctr: clicks / impressions });
+      await db.insert(s.gscAiDaily).values([
+        { ...scope, date: "2026-09-10", ...metrics(2, 100) },
+        { ...scope, date: "2026-10-10", ...metrics(6, 300) },
+        { ...scope, date: "2026-10-20", ...metrics(4, 100) },
+      ]);
+      await db.insert(s.gscAiPages).values([
+        { ...scope, date: "2026-09-10", page: page("/a"), ...metrics(2, 100) },
+        { ...scope, date: "2026-10-10", page: page("/a"), ...metrics(6, 250) },
+        { ...scope, date: "2026-10-10", page: page("/b"), ...metrics(0, 50) },
+        { ...scope, date: "2026-10-20", page: page("/b"), ...metrics(4, 100) },
+      ]);
+
+      const out = await read();
+      // A part of the 28,000 impressions in the totals, over the same days.
+      expect(out.google_ai).toMatchObject({
+        available: true,
+        period: { start: "2026-09-29", end: "2026-10-26" },
+        compared_with: { start: "2026-09-01", end: "2026-09-28" },
+        checked_through: "2026-10-26",
+        current: { clicks: 10, impressions: 400, ctr: 0.025, share_of_impressions: 0.0143 },
+        previous: { clicks: 2, impressions: 100, ctr: 0.02, share_of_impressions: 0.0036 },
+      });
+      expect(out.totals.current).toMatchObject({ impressions: 28_000 });
+
+      const byPage = await read({ scope: "google_ai" });
+      expect(byPage.totals.current).toEqual({ clicks: 10, impressions: 400, ctr: 0.025, share_of_impressions: 0.0143 });
+      expect(byPage.rows).toEqual([
+        { page: page("/a"), clicks: 6, impressions: 250, impressions_change: 150, ctr: 0.024 },
+        { page: page("/b"), clicks: 4, impressions: 150, impressions_change: 150, ctr: 0.0267 },
+      ]);
+      expect((await read({ scope: "google_ai", contains: "/b" })).rows.map((r) => r.page)).toEqual([page("/b")]);
+      // Google gives no searches for them, and SEOpen doesn't store them by country.
+      expect((await call(ac, "get_search_console", { scope: "google_ai", dimension: "query" })).isError).toBe(true);
+      expect((await call(ac, "get_search_console", { scope: "google_ai", country: "usa" })).isError).toBe(true);
+
+      // get_ai_visibility has them too, with no prompts tracked.
+      const vis = (await call(ac, "get_ai_visibility", {})).structuredContent as { tracked?: boolean; google_search_ai?: Record<string, unknown> };
+      expect(vis.tracked).toBe(false);
+      expect(vis.google_search_ai).toMatchObject({
+        available: true,
+        current: { clicks: 10, impressions: 400 },
+        top_pages: [
+          { page: page("/a"), impressions: 250, clicks: 6 },
+          { page: page("/b"), impressions: 150, clicks: 4 },
+        ],
+      });
+    });
+
     it("get_search_console marks searches that look like rank checks and leaves them out of totals", async () => {
       const R = await seedWorkspace("bots");
       const rc = await connect(R.key, "modern");

@@ -7,7 +7,7 @@ import { dataStopped } from "@/lib/check-failure";
 
 export const STALE_SYNC_DAYS = 3;
 
-const LABELS: Record<string, string> = { gsc: "Search Console", ga4: "GA4", posthog: "PostHog", plausible: "Plausible", umami: "Umami" };
+const LABELS: Record<string, string> = { gsc: "Search Console", gsc_ai: "Search Console (AI Overviews and AI Mode)", ga4: "GA4", posthog: "PostHog", plausible: "Plausible", umami: "Umami" };
 export const syncLabel = (source: string) => LABELS[source] ?? source;
 
 export interface SyncProblem {
