@@ -460,6 +460,8 @@ describe.skipIf(!ready)("MCP endpoint", () => {
         previous: { clicks: 2, impressions: 100, ctr: 0.02, share_of_impressions: 0.0036 },
       });
       expect(out.totals.current).toMatchObject({ impressions: 28_000 });
+      // 56 days reach back before the site's first stored day, Sep 1, so nothing is compared, and it says why.
+      expect((await read({ days: 56 })).google_ai).toMatchObject({ previous: null, compared_with: "nothing: this site's Search Console data starts 2026-09-01, so the period before isn't all stored" });
 
       const byPage = await read({ scope: "google_ai" });
       expect(byPage.totals.current).toEqual({ clicks: 10, impressions: 400, ctr: 0.025, share_of_impressions: 0.0143 });

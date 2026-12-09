@@ -14,6 +14,8 @@ export type GoogleAiView =
   | { state: "not_read"; failed: string | null }
   | {
       state: "ready";
+      /** The first day covered: Google's first day of AI figures, or the first stored Search Console day if later. */
+      firstDay: string;
       /** The last day read: a day up to it with no row had no AI impressions. */
       checkedThrough: string;
       current: DateRange;
@@ -82,6 +84,7 @@ export async function googleAiView(scope: ProjectScope, opts: { days?: number; c
   ]);
   return {
     state: "ready",
+    firstDay: range.first,
     checkedThrough: range.last,
     current,
     previous,

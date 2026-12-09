@@ -12,6 +12,7 @@ const days = (n: number, impressions: number) => Array.from({ length: n }, (_, i
 
 const ready = (over: Partial<Extract<GoogleAiView, { state: "ready" }>> = {}): GoogleAiView => ({
   state: "ready",
+  firstDay: "2026-05-18",
   checkedThrough: "2026-11-28",
   current: { start: "2026-11-01", end: "2026-11-28" },
   previous: { start: "2026-10-04", end: "2026-10-31" },
