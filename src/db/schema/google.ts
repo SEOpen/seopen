@@ -145,6 +145,42 @@ export const gscQueryPages = pgTable(
   ],
 );
 
+/**
+ * Search Console's generative AI performance (AI Overviews and AI Mode in web search): clicks and
+ * impressions only, since Google reports no position for them. A part of `gsc_daily`, never added
+ * to it. Google has it from 2026-05-18 and sends no row for a day without AI impressions.
+ */
+const aiMetrics = {
+  clicks: integer().notNull(),
+  impressions: integer().notNull(),
+  ctr: doublePrecision().notNull(),
+};
+
+/** Exact AI totals per day (dimensions: date only). */
+export const gscAiDaily = pgTable(
+  "gsc_ai_daily",
+  {
+    workspaceId: workspaceId(),
+    projectId: integer().notNull(),
+    date: date({ mode: "string" }).notNull(),
+    ...aiMetrics,
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.date] }), ...projectScoped("gsc_ai_daily", t)],
+);
+
+/** AI clicks and impressions per page per day (aggregated by page, as Search Console reports pages). */
+export const gscAiPages = pgTable(
+  "gsc_ai_pages",
+  {
+    workspaceId: workspaceId(),
+    projectId: integer().notNull(),
+    date: date({ mode: "string" }).notNull(),
+    page: text().notNull(),
+    ...aiMetrics,
+  },
+  (t) => [uniqueIndex().on(t.projectId, t.date, t.page), index().on(t.projectId, t.page), ...projectScoped("gsc_ai_pages", t)],
+);
+
 /** One row per URL inspection run. */
 export const gscUrlInspections = pgTable(
   "gsc_url_inspections",

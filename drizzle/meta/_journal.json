@@ -337,6 +337,13 @@
       "when": 1795715581974,
       "tag": "0047_free_claim_audit_week",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796844164936,
+      "tag": "0048_gsc_generative_ai",
+      "breakpoints": true
     }
   ]
 }
