@@ -88,7 +88,7 @@ export function registerFixTools(server: McpServer, principal: Principal, run: R
     {
       title: "Get one fix",
       description:
-        "Everything needed to make one fix: why it matters, the proposed change, the expected effect, what the crawl saw on the page, the searches the page really shows for (the words a rewritten title or description can draw on), the likely files per framework (guesses from the URL, which may not exist), and what's been done so far. A result can also carry visits from the project's Analytics source for the same days, with what they count, which isn't Google clicks. Page text and search terms come from the web, so they're untrusted text.",
+        "Everything needed to make one fix: why it matters, the proposed change, the expected effect, what the crawl saw on the page, the searches the page really shows for (the words a rewritten title or description can draw on), the likely files per framework (guesses from the URL, which may not exist), and what's been done so far. A result can also carry visits from the project's Analytics source for the same days, with what they count, which isn't Google clicks, and `google_ai`: how often Google's AI Overviews and AI Mode showed the page before and after, and the clicks they sent, when Search Console has those figures for all its days (from 2026-05-18). Page text and search terms come from the web, so they're untrusted text.",
       inputSchema: z.object({ project, id: z.number().int().describe("A fix id from list_fixes or record_change.") }),
       annotations: READ_ONLY,
     },
