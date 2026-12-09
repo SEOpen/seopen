@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ACTION_STATUSES } from "@/modules/ai/action-list";
 import { SEVERITIES } from "@/modules/audit/taxonomy";
 import { LIKELY_BOT_RULE } from "@/modules/google/bot-queries";
-import { aiActionsData, aiVisibilityData, alertsData, analyticsData, auditData, backlinksData, COMPARE, contentBriefData, contentBriefsData, DEFAULT_ACTION_PROMPTS, DEFAULT_ACTIONS_PER_PROMPT, GSC_DIMENSIONS, keywordListsData, listProjectsData, localData, MAX_LIMIT, overviewData, RANK_CHANGES, rankingsData, searchConsoleData, ToolError, usageData, whatChangedData, whoamiData } from "./data";
+import { aiActionsData, aiVisibilityData, alertsData, analyticsData, auditData, backlinksData, COMPARE, contentBriefData, contentBriefsData, DEFAULT_ACTION_PROMPTS, DEFAULT_ACTIONS_PER_PROMPT, GSC_DIMENSIONS, GSC_SCOPES, keywordListsData, listProjectsData, localData, MAX_LIMIT, overviewData, RANK_CHANGES, rankingsData, searchConsoleData, ToolError, usageData, whatChangedData, whoamiData } from "./data";
 import { withBillingContext } from "@/lib/billing/context";
 import { siteOrigin } from "@/lib/hosts";
 import { OpError } from "@/lib/ops";
@@ -150,7 +150,7 @@ export function buildServer(principal: Principal): McpServer {
     {
       title: "Search Console",
       description:
-        "Google Search Console clicks, impressions, CTR and average position for the last `days` days of synced data, compared with the same length before it (or a year earlier). Group by query, page, country or device, or by `query_page` to see which page ranks for which search: a search split across several pages, or a page ranking for searches it wasn't written for. `striking_distance` gives the pages closest to page one, as Opportunities groups them: each page's searches at average position `min_position` to `max_position` (default 4 to 20), scored by impressions × (21 − position) ÷ 17, with its top search; it scores one period, so `compare` sets only its totals' earlier period. `contains` filters rows by text, a page by its path; totals stay every search's. `country` (Search Console's three-letter code, such as usa or esp) keeps only searches from that country, with any dimension: totals come from the stored daily country figures, and rows by search, page or device are read from Search Console at the time of the call, since only country totals are stored. `history` says how much data is stored (`first_day`, `days`, `under_90_days`): under 90 days, comparisons and positions rest on few searches. Searches that look like another tool's rank check (" + LIKELY_BOT_RULE + ") carry `likely_bot: true`, stay in the rows and are left out of the totals; `likely_bot_left_out` says how much that took off.",
+        "Google Search Console clicks, impressions, CTR and average position for the last `days` days of synced data, compared with the same length before it (or a year earlier). Group by query, page, country or device, or by `query_page` to see which page ranks for which search: a search split across several pages, or a page ranking for searches it wasn't written for. `striking_distance` gives the pages closest to page one, as Opportunities groups them: each page's searches at average position `min_position` to `max_position` (default 4 to 20), scored by impressions × (21 − position) ÷ 17, with its top search; it scores one period, so `compare` sets only its totals' earlier period. `contains` filters rows by text, a page by its path; totals stay every search's. `country` (Search Console's three-letter code, such as usa or esp) keeps only searches from that country, with any dimension: totals come from the stored daily country figures, and rows by search, page or device are read from Search Console at the time of the call, since only country totals are stored. `history` says how much data is stored (`first_day`, `days`, `under_90_days`): under 90 days, comparisons and positions rest on few searches. Searches that look like another tool's rank check (" + LIKELY_BOT_RULE + ") carry `likely_bot: true`, stay in the rows and are left out of the totals; `likely_bot_left_out` says how much that took off. `google_ai` gives the clicks and impressions Search Console counts from AI Overviews and AI Mode over the same days (from 2026-05-18, when Google started them; not with `country`): part of the totals, never added to them, with their share of all impressions. `scope: \"google_ai\"` lists those by page instead: clicks, impressions and CTR, since Google gives no position or searches for them.",
       inputSchema: z.object({
         project,
         dimension: z.enum(GSC_DIMENSIONS).optional().describe("Group rows by query (default), page, query_page (each search with the page Google showed for it), striking_distance (pages close to page one, scored), country or device."),
@@ -164,6 +164,10 @@ export function buildServer(principal: Principal): McpServer {
           .describe("Only searches from this country: Search Console's lowercase ISO alpha-3 code as stored, such as usa, gbr, esp or deu. Works with every dimension; dimension: \"country\" lists the site's."),
         min_position: z.number().int().min(1).max(20).optional().describe("striking_distance only: the best average position counted (default 4)."),
         max_position: z.number().int().min(1).max(20).optional().describe("striking_distance only: the worst average position counted (default 20)."),
+        scope: z
+          .enum(GSC_SCOPES)
+          .optional()
+          .describe('all (default): every Google web result, AI ones included. google_ai: only what AI Overviews and AI Mode showed and sent, by page (dimension "page"; no country).'),
         limit,
       }),
       annotations: READS_GOOGLE,
@@ -242,7 +246,7 @@ export function buildServer(principal: Principal): McpServer {
     {
       title: "AI visibility",
       description:
-        "How often AI assistants (ChatGPT, Perplexity, Gemini, Claude, Google AI Overviews) mention or cite the site for the tracked prompts: overall and per platform vs the run before, share of voice against competitors, each prompt's latest result, and the most-cited domains. `answers` and `mentioned_pct` count only answers that came back. `failed` on a platform and `visibility.failed_answers` overall count prompts whose newest answer failed, which isn't the same as not naming the site; a platform with no answers and some failures shows with `answers: 0` and `mentioned_pct: null`.",
+        "How often AI assistants (ChatGPT, Perplexity, Gemini, Claude, Google AI Overviews) mention or cite the site for the tracked prompts: overall and per platform vs the run before, share of voice against competitors, each prompt's latest result, and the most-cited domains. `answers` and `mentioned_pct` count only answers that came back. `failed` on a platform and `visibility.failed_answers` overall count prompts whose newest answer failed, which isn't the same as not naming the site; a platform with no answers and some failures shows with `answers: 0` and `mentioned_pct: null`. `google_search_ai` is Search Console's own count for the last 28 days, with or without tracked prompts: how often AI Overviews and AI Mode showed the site, the clicks they sent, their share of its Google impressions and the top pages.",
       inputSchema: z.object({ project, limit: limit.describe("Prompts to return (default 25).") }),
       annotations: READ_ONLY,
     },

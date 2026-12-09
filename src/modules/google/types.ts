@@ -31,7 +31,23 @@ export interface GscQueryRequest {
   filters?: GscFilter[];
   /** Stop reading pages once this many rows are in. Rows come most clicks first. */
   maxRows?: number;
+  /**
+   * "generativeAi": only clicks and impressions from AI Overviews and AI Mode, which Google has
+   * from GSC_AI_FIRST_DAY. Rows then carry no position (0 here). Left out, every result counts,
+   * AI ones included.
+   */
+  scope?: "generativeAi";
 }
+
+/** The first day Search Console has generative AI performance for (Google, 2026-12-09). */
+export const GSC_AI_FIRST_DAY = "2026-05-18";
+
+/**
+ * The progress row (`google_sync_state.source`) of Search Console's AI Overview and AI Mode
+ * figures. They backfill apart from the main import, whose history is long done on older
+ * projects, and their failure is recorded there, never on the Search Console sync's own row.
+ */
+export const GSC_AI_SOURCE = "gsc_ai";
 
 export interface GscRow {
   keys: string[];

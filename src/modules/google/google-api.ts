@@ -46,6 +46,8 @@ export function liveApis(auth: OAuth2Client, accountId: number): GoogleApis {
                 ...(req.filters?.length ? { dimensionFilterGroups: [{ groupType: "and", filters: req.filters }] } : {}),
                 rowLimit: GSC_PAGE,
                 startRow,
+                // Not in the client's types yet (11.0.1); Google added it on 2026-12-09.
+                ...(req.scope ? ({ scope: req.scope } as object) : {}),
               },
             }),
           );

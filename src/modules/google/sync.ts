@@ -1,13 +1,13 @@
-import { and, between, eq } from "drizzle-orm";
+import { and, between, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { ga4LandingDaily, googleSyncState, gscBreakdown, gscDaily, gscPages, gscQueries, gscQueryPages, projects } from "@/db/schema";
+import { ga4LandingDaily, googleSyncState, gscAiDaily, gscAiPages, gscBreakdown, gscDaily, gscPages, gscQueries, gscQueryPages, projects } from "@/db/schema";
 import { gscRowsPerDay } from "@/lib/billing/gates";
 import { loadBillingWorkspace } from "@/lib/billing/workspace";
 import { plainNextStep } from "@/lib/dataforseo/failure-copy";
 import { inScope, type ProjectScope } from "@/lib/workspace";
 import { googleApis } from "./apis";
 import { GoogleAccessError } from "./auth";
-import { GoogleNotConnectedError, GoogleQuotaError, type GoogleApis, type GscDimension, type GscRow } from "./types";
+import { GoogleNotConnectedError, GoogleQuotaError, GSC_AI_FIRST_DAY, GSC_AI_SOURCE, type GoogleApis, type GscDimension, type GscRow } from "./types";
 import { addDays, chunkRange, eachDay, GSC_TIME_ZONE, historyStart, maxDate, newestFinalDate, planSync, todayIn, type DateRange } from "./windowing";
 
 export type Source = "gsc" | "ga4";
@@ -51,7 +51,7 @@ export async function getSyncState(scope: ProjectScope, source: Source): Promise
 }
 
 /** Updates the state row, only while it still belongs to `property` (a remap replaces the row). */
-async function patchState(scope: ProjectScope, source: Source, property: string, set: Partial<SyncState>) {
+async function patchState(scope: ProjectScope, source: Source | typeof GSC_AI_SOURCE, property: string, set: Partial<SyncState>) {
   await db
     .update(googleSyncState)
     .set(set)
@@ -62,11 +62,12 @@ async function patchState(scope: ProjectScope, source: Source, property: string,
 export async function resetGoogleData(scope: ProjectScope, source: Source) {
   await db.transaction(async (tx) => {
     if (source === "gsc") {
-      for (const t of [gscDaily, gscBreakdown, gscPages, gscQueries, gscQueryPages]) await tx.delete(t).where(inScope(t, scope));
+      for (const t of [gscDaily, gscBreakdown, gscPages, gscQueries, gscQueryPages, gscAiDaily, gscAiPages]) await tx.delete(t).where(inScope(t, scope));
     } else {
       await tx.delete(ga4LandingDaily).where(inScope(ga4LandingDaily, scope));
     }
-    await tx.delete(googleSyncState).where(and(inScope(googleSyncState, scope), eq(googleSyncState.source, source)));
+    const sources = source === "gsc" ? [source, GSC_AI_SOURCE] : [source];
+    await tx.delete(googleSyncState).where(and(inScope(googleSyncState, scope), inArray(googleSyncState.source, sources)));
   });
 }
 
@@ -141,6 +142,98 @@ async function syncGscDay(api: GoogleApis, scope: ProjectScope, siteUrl: string,
   });
   return pages.length + queries.length + pairs.length;
 }
+
+/** Days per AI request: two requests (totals, pages) cover each. */
+const GSC_AI_CHUNK_DAYS = 30;
+
+/** The AI figures' progress row, which `assertMapped` and the property check guard like the main one. */
+async function aiState(scope: ProjectScope): Promise<SyncState | null> {
+  const [row] = await db
+    .select()
+    .from(googleSyncState)
+    .where(and(inScope(googleSyncState, scope), eq(googleSyncState.source, GSC_AI_SOURCE)));
+  return row ?? null;
+}
+
+/**
+ * Pulls Search Console's AI Overview and AI Mode clicks and impressions (scope "generativeAi") into
+ * gsc_ai_daily and gsc_ai_pages. The first run backfills from GSC_AI_FIRST_DAY, saving its place
+ * after each 30 days; later runs re-pull the last 5 final days and any gap since the last one.
+ * Google sends no row for a day without AI impressions, so `latestDate` on the row is what says the
+ * days up to it were read. Never throws: a failure is recorded on its row and logged, and the main
+ * sync's result stands.
+ */
+async function syncGscAi(api: GoogleApis, scope: ProjectScope, siteUrl: string, newest: string, today: string): Promise<void> {
+  const pace = api.mode === "live" ? 300 : 0;
+  let state = await aiState(scope);
+  if (state && state.property !== siteUrl) {
+    await db.transaction(async (tx) => {
+      for (const t of [gscAiDaily, gscAiPages]) await tx.delete(t).where(inScope(t, scope));
+      await tx.delete(googleSyncState).where(and(inScope(googleSyncState, scope), eq(googleSyncState.source, GSC_AI_SOURCE)));
+    });
+    state = null;
+  }
+  const first = maxDate(GSC_AI_FIRST_DAY, historyStart(today));
+  const refreshFrom = (latest: string) => {
+    const recent = addDays(newest, -4);
+    const gap = addDays(latest, 1);
+    return gap < recent ? gap : recent;
+  };
+  const start = maxDate(first, state?.backfillDone && state.latestDate ? refreshFrom(state.latestDate) : (state?.backfillCursor ?? first));
+  const patch = (set: Partial<SyncState>) => patchState(scope, GSC_AI_SOURCE, siteUrl, set);
+  if (!state) {
+    await db
+      .insert(googleSyncState)
+      .values({ ...scope, source: GSC_AI_SOURCE, property: siteUrl, backfillStart: first })
+      .onConflictDoNothing();
+  }
+  await patch({ status: "running", lastRunAt: new Date(), message: `Reading AI Overview and AI Mode figures from ${start}` });
+  let written = 0;
+  try {
+    if (start <= newest) {
+      for (const chunk of chunkRange({ start, end: newest }, GSC_AI_CHUNK_DAYS)) {
+        const q = async (dimensions: GscDimension[]) => {
+          const res = await api.gsc.query(siteUrl, { startDate: chunk.start, endDate: chunk.end, dimensions, scope: "generativeAi" });
+          if (pace) await sleep(pace);
+          return res.rows;
+        };
+        const totals = await q(["date"]);
+        const pages = await q(["date", "page"]);
+        await db.transaction(async (tx) => {
+          await assertMapped(tx, scope, "gsc", siteUrl);
+          await tx.delete(gscAiDaily).where(and(inScope(gscAiDaily, scope), between(gscAiDaily.date, chunk.start, chunk.end)));
+          await tx.delete(gscAiPages).where(and(inScope(gscAiPages, scope), between(gscAiPages.date, chunk.start, chunk.end)));
+          await insertBatched(totals, (b) => tx.insert(gscAiDaily).values(b.map((r) => ({ ...scope, date: r.keys[0], ...aiMetric(r) }))));
+          await insertBatched(pages, (b) => tx.insert(gscAiPages).values(b.map((r) => ({ ...scope, date: r.keys[0], page: r.keys[1], ...aiMetric(r) }))));
+        });
+        written += totals.length + pages.length;
+        if (!state?.backfillDone) await patch({ backfillCursor: addDays(chunk.end, 1) });
+      }
+    }
+    await patch({
+      backfillDone: true,
+      backfillCursor: null,
+      latestDate: state?.latestDate ? maxDate(state.latestDate, newest) : newest,
+      status: "ok",
+      lastSuccessAt: new Date(),
+      lastError: null,
+      quotaFailures: 0,
+      rowsWritten: (state?.rowsWritten ?? 0) + written,
+      message: "Up to date",
+    });
+  } catch (err) {
+    if (err instanceof MappingChangedError) return;
+    console.error("[google.sync] gsc_ai failed", err);
+    const quota = err instanceof GoogleQuotaError;
+    await patch({
+      status: quota ? "quota" : "error",
+      lastError: err instanceof Error ? err.message : String(err),
+      message: quota ? "Quota reached; the next sync carries on from here" : plainNextStep(err, "Reading the AI Overview and AI Mode figures didn't finish. The next sync tries again."),
+    });
+  }
+}
+
+const aiMetric = (r: GscRow) => ({ clicks: Math.round(r.clicks), impressions: Math.round(r.impressions), ctr: r.ctr });
 
 export interface SyncResult {
   /** True while the backfill has more history to fetch; the job re-queues itself. */
@@ -240,6 +333,8 @@ export async function syncGsc(scope: ProjectScope, apiOverride?: GoogleApis): Pr
       rowsWritten: state.rowsWritten + written,
       message: !newest ? "No final data in Search Console yet" : plan.next.backfillDone ? "Up to date" : `Backfill continues from ${plan.next.backfillCursor}`,
     });
+    // After the main import is saved, and never failing it.
+    if (newest) await syncGscAi(api, scope, siteUrl, newest, today);
     return { more: !plan.next.backfillDone && !!newest };
   } catch (err) {
     if (err instanceof MappingChangedError) return { more: false, skipped: err.message };

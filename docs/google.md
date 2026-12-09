@@ -264,6 +264,17 @@ Datasets, each stored with key `(property_id, date, search_type, ...dims)` and u
 5. Do the cheap datasets first (`totals`, `pages`, `queries`), then `query_pages`.
 6. Scale: about 485 days × 4 datasets × 1–2 pages ≈ 2–4k requests per property per type. That's hours spread across the day, not minutes. Make jobs idempotent so they can resume.
 
+### AI Overviews and AI Mode (`scope: "generativeAi"`, added by Google 2026-12-09)
+
+`searchanalytics.query` takes `scope`: `"overall"` (the default, every result, AI ones included) or `"generativeAi"` (only what AI Overviews and AI Mode showed and sent). With `"generativeAi"`, rows carry clicks, impressions and CTR but no position, there's no query breakdown, and Google has data from **2026-05-18**. A day with no AI impressions has no row. It works with `type` `web`, `webMultimodal` and `discover`; SEOpen asks `web`, like the rest of its import, so the figures are a part of `gsc_daily`, never added to it. `@googleapis/searchconsole` 11.0.1 doesn't type the field, so `google-api.ts` passes it through.
+
+| Table | Dimensions | Purpose |
+|---|---|---|
+| `gsc_ai_daily` | `date` | AI totals per day |
+| `gsc_ai_pages` | `date, page` (`byPage`) | AI clicks and impressions per page |
+
+The sync (`syncGscAi` in `src/modules/google/sync.ts`) runs after each Search Console sync has saved, with its own progress row (`google_sync_state.source` = `gsc_ai`), because the main backfill is long done on older projects. The first run reads from 2026-05-18 (or the 16-month window's start, if later) in 30-day chunks, two requests each, saving its place after each; later runs re-read the last 5 final days and any gap since. A failure or quota error goes on that row (Admin → health lists it) and never on the main sync's. `latestDate` on the row is how far it read, which is what lets the page say "none" for a day with no row rather than "not read yet". `googleAiView` (`google-ai.ts`) is the one read for the AI visibility page and MCP (`get_search_console`'s `google_ai` and `scope: "google_ai"`, `get_ai_visibility`'s `google_search_ai`). Its compare period must lie wholly after 2026-05-18, so a period reaching back before Google had the data never reads as a jump from nothing.
+
 **URL inspection budget:** Keep a daily allowance of about 1,500 per property, leaving headroom for manual checks.
 1. Spend it on a rotating list: sitemap URLs plus top `gsc_pages`, oldest `inspected_at` first.
 2. Store results in `gsc_url_inspections` (one row per URL per inspection, with the verdict fields as columns plus the raw JSON).

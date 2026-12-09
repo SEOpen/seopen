@@ -7,7 +7,7 @@
 import type { SourceRow } from "@/lib/ai-referrers";
 import { expectedCtr } from "./insights";
 import { bareDomain } from "./matching";
-import type { Ga4LandingRow, GoogleApis, GscQueryRequest, GscRow } from "./types";
+import { GSC_AI_FIRST_DAY, type Ga4LandingRow, type GoogleApis, type GscQueryRequest, type GscRow } from "./types";
 import { addDays, eachDay, GSC_TIME_ZONE, todayIn } from "./windowing";
 
 export const FIXTURE_SITES = [
@@ -121,6 +121,18 @@ function dayRows(siteUrl: string, day: string, newest: string): DayRow[] {
   return out;
 }
 
+/**
+ * The day's AI Overview and AI Mode share: about a third of the searches show one, with a third of
+ * their impressions and fewer clicks, and none before Google has the data. No position, as Google.
+ */
+function aiDayRows(day: string, rows: DayRow[]): DayRow[] {
+  if (day < GSC_AI_FIRST_DAY) return [];
+  return rows
+    .filter((r) => hash(r.query) % 3 === 0)
+    .map((r) => ({ ...r, impressions: Math.round(r.impressions * 0.35), clicks: Math.round(r.clicks * 0.12), position: 0 }))
+    .filter((r) => r.impressions > 0);
+}
+
 const COUNTRIES: [string, number][] = [["usa", 0.46], ["gbr", 0.11], ["can", 0.08], ["deu", 0.07], ["aus", 0.05], ["fra", 0.04], ["ind", 0.04], ["nld", 0.03], ["jpn", 0.03], ["bra", 0.02]];
 const DEVICES: [string, number][] = [["DESKTOP", 0.71], ["MOBILE", 0.26], ["TABLET", 0.03]];
 
@@ -151,7 +163,8 @@ function fixtureQuery(siteUrl: string, req: GscQueryRequest) {
   const dims = req.dimensions;
   const rows: GscRow[] = [];
   for (const day of eachDay({ start: req.startDate, end: req.endDate })) {
-    const raw = dayRows(siteUrl, day, newest);
+    const all = dayRows(siteUrl, day, newest);
+    const raw = req.scope === "generativeAi" ? aiDayRows(day, all) : all;
     if (!raw.length) continue;
     const key = (r: DayRow, extra?: string) =>
       dims.map((d) => (d === "date" ? day : d === "query" ? r.query : d === "page" ? r.page : (extra ?? "")));

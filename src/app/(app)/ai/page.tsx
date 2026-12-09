@@ -21,6 +21,7 @@ import { mondayJobTime } from "@/lib/schedule";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
 import { aioCoverage, aioSource, aiFigures, aiSentence, platformCount, trendChart } from "@/modules/ai/brief";
 import { AiTabs, Bar, RunStatus } from "@/modules/ai/components/chrome";
+import { GoogleAiTraffic } from "@/modules/ai/components/google-ai-traffic";
 import { RunButton } from "@/modules/ai/components/run-controls";
 import { VisibilityTrend } from "@/modules/ai/components/visibility-trend";
 import { setIncludeBranded } from "@/modules/ai/actions";
@@ -29,6 +30,7 @@ import { aiFailure, aioFailure, aiRunLabel, mentionsCheckFailure } from "@/modul
 import { withFailedPlatforms } from "@/modules/ai/metrics";
 import { LLM_MENTIONS_COST_USD, PLATFORM_KEYS, PLATFORMS, platformLabel } from "@/modules/ai/platforms";
 import { estimateRun } from "@/modules/ai/run";
+import { googleAiView } from "@/modules/google/google-ai";
 
 export const metadata = { title: "AI visibility" };
 
@@ -37,7 +39,7 @@ const ASSISTANTS = new Intl.ListFormat("en-US", { type: "conjunction" }).format(
 export default async function AiOverviewPage() {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
-  const [ws, gate, spend, researchBlock, timeZone, prompts, overview, aio, mentions, mentionsFailed, estimate, running, [newest]] = await Promise.all([
+  const [ws, gate, spend, researchBlock, timeZone, prompts, overview, aio, mentions, mentionsFailed, estimate, running, [newest], googleAi] = await Promise.all([
     currentWorkspace(),
     checkGate(project.workspaceId),
     spendState(project.workspaceId),
@@ -51,6 +53,7 @@ export default async function AiOverviewPage() {
     estimateRun(project),
     activeRun(projectScope(project)),
     listRuns(projectScope(project), 1),
+    googleAiView(projectScope(project)),
   ]);
   const failure = !running && newest ? pageFailure(aiFailure({ status: newest.status, error: newest.error, createdAt: newest.startedAt }, timeZone), gate("ai", project.id)) : null;
   // The weekly checks a run makes beside its answers can fail on their own, leaving older numbers below.
@@ -203,6 +206,9 @@ export default async function AiOverviewPage() {
           </Section>
         </>
       )}
+
+      {/* Search Console's own figures: they need no tracked prompts and cost nothing, so every plan sees them. */}
+      <GoogleAiTraffic view={googleAi} />
 
       {prompts.length > 0 && (
         <>

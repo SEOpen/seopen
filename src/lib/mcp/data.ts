@@ -28,12 +28,13 @@ import { ISSUES, SEVERITIES } from "@/modules/audit/taxonomy";
 import { listSnapshots } from "@/modules/backlinks/api";
 import { AI_COUNTED, aiReferrals, SOURCE_LABEL, type AiReferrals } from "@/modules/google/ai-referrals";
 import { noisyNote, searchConsoleSpan } from "@/modules/google/brief";
-import { ga4DataRange, ga4Totals, gscBreakdownRows, gscByPage, gscByQuery, gscByQueryPage, gscDataRange, gscLikelyBotTotals, gscStrikingPages, gscTotals, landingPagesJoined, pagePath, STRIKING_PAIRS, type Totals } from "@/modules/google/data";
+import { ga4DataRange, ga4Totals, type AiTotals, gscBreakdownRows, gscByPage, gscByQuery, gscByQueryPage, gscDataRange, gscLikelyBotTotals, gscStrikingPages, gscTotals, landingPagesJoined, pagePath, STRIKING_PAIRS, type Totals } from "@/modules/google/data";
 import { isLikelyBotQuery, LIKELY_BOT_RULE } from "@/modules/google/bot-queries";
 import { countryCode, gscCountryLikelyBotTotals, gscCountryRows, gscCountryTotals } from "@/modules/google/country";
 import { countryName } from "@/modules/google/countries";
 import { NOISY_UNDER_DAYS, STRIKING_RANGE, strikingFormula, strikingMinImpressions, strikingPages, type StrikingPage } from "@/modules/google/insights";
-import type { GscRow } from "@/modules/google/types";
+import { googleAiView, type GoogleAiView } from "@/modules/google/google-ai";
+import { GSC_AI_FIRST_DAY, type GscRow } from "@/modules/google/types";
 import { daysBetween, maxDate, resolvePeriods, todayIn, type DateRange } from "@/modules/google/windowing";
 import { getList, listItems, listSummaries } from "@/modules/keywords/lists";
 import { listAlerts, type AlertStatus } from "@/modules/alerts/queries";
@@ -439,6 +440,60 @@ function periods(range: { first: string; last: string }, days: number, compare: 
 
 export const GSC_DIMENSIONS = ["query", "page", "query_page", "striking_distance", "country", "device"] as const;
 
+/** get_search_console's `scope`: every result, or only what AI Overviews and AI Mode brought. */
+export const GSC_SCOPES = ["all", "google_ai"] as const;
+
+const GOOGLE_AI_NOTE = `Search Console's clicks and impressions from AI Overviews and AI Mode in Google web search: part of the Search Console totals, never added to them. Google gives no position or searches for them, and has them from ${GSC_AI_FIRST_DAY}. A day up to checked_through with no row had no AI impressions. share_of_impressions is their share of all the site's Google web impressions over the same days.`;
+
+/** The AI Overview and AI Mode totals for an answer, or why there are none; null without Search Console. */
+function googleAiTotalsField(view: GoogleAiView) {
+  if (view.state === "no_search_console") return null;
+  if (view.state === "not_read") {
+    return { available: false as const, message: view.failed ? `Reading them didn't work: ${view.failed}` : "Not read yet. The next Search Console sync reads them." };
+  }
+  const t = (x: AiTotals, share: number | null) => ({ clicks: x.clicks, impressions: x.impressions, ctr: round(x.ctr, 4), share_of_impressions: round(share, 4) });
+  return {
+    available: true as const,
+    period: view.current,
+    compared_with: view.previous ?? "nothing: the period before isn't all inside the days Google has AI figures for",
+    checked_through: view.checkedThrough,
+    current: t(view.totals, view.share),
+    previous: view.previousTotals && t(view.previousTotals, view.previousShare),
+    ...(view.failed ? { newest_read_failed: view.failed } : {}),
+  };
+}
+
+/** get_search_console with scope "google_ai": the AI Overview and AI Mode figures by page. */
+async function googleAiSearchConsole(project: Project, args: { dimension?: string; days?: number; compare?: (typeof COMPARE)[number]; contains?: string; country?: string; limit?: number }) {
+  if (args.country != null) throw new ToolError("SEOpen doesn't store the AI Overview and AI Mode figures by country. Leave out country, or leave out scope.");
+  if ((args.dimension ?? "page") !== "page") {
+    throw new ToolError('scope "google_ai" lists pages only: Google gives no searches or position for AI Overviews and AI Mode, and SEOpen doesn\'t store them by country or device. Use dimension "page", or leave it out.');
+  }
+  const contains = args.contains?.trim() || undefined;
+  const view = await googleAiView(projectScope(project), { days: args.days ?? 28, compare: args.compare === "year" ? "yoy" : "prev", contains, limit: limitOf(args.limit) + 1 });
+  const totals = googleAiTotalsField(view);
+  if (view.state !== "ready" || !totals?.available) return { project: projectInfo(project), scope: "google_ai", ...totals, note: GOOGLE_AI_NOTE };
+  const rows = view.pages.map((p) => ({ page: p.page, clicks: p.clicks, impressions: p.impressions, impressions_change: p.impressionsDelta, ctr: round(p.ctr, 4) }));
+  const { rows: shown, truncated } = capped(rows, args.limit);
+  return {
+    project: projectInfo(project),
+    scope: "google_ai",
+    period: view.current,
+    compared_with: totals.compared_with,
+    checked_through: view.checkedThrough,
+    note: `${GOOGLE_AI_NOTE} Rows are pages, most AI impressions first.`,
+    totals: {
+      current: totals.current,
+      previous: totals.previous,
+      ...(contains ? { note: `Every page, not only the rows matching “${contains}”.` } : {}),
+    },
+    ...(view.failed ? { newest_read_failed: view.failed } : {}),
+    dimension: "page",
+    rows: shown,
+    truncated,
+  };
+}
+
 /**
  * How much Search Console data the project has stored, so an agent can tell a young site from one
  * with nothing to find: comparisons and striking distance rest on few searches under 90 days.
@@ -555,6 +610,7 @@ export async function searchConsoleData(
     limit?: number;
     min_position?: number;
     max_position?: number;
+    scope?: (typeof GSC_SCOPES)[number];
   },
 ) {
   const positions = { min: args.min_position ?? STRIKING_RANGE.min, max: args.max_position ?? STRIKING_RANGE.max };
@@ -565,8 +621,12 @@ export async function searchConsoleData(
   const scope = projectScope(project);
   const range = await gscDataRange(scope);
   if (!range) return { project: projectInfo(project), connected: false, message: "No Search Console data yet. Connect Google on the Search Console page." };
+  if (args.scope === "google_ai") return googleAiSearchConsole(project, args);
   const { current, previous } = periods(range, args.days ?? 28, args.compare);
   const dimension = args.dimension ?? "query";
+  // The AI Overview and AI Mode share of these totals, over the days Google has them. Not stored by country.
+  const googleAi = country ? null : googleAiTotalsField(await googleAiView(scope, { days: args.days ?? 28, compare: args.compare === "year" ? "yoy" : "prev", totalsOnly: true }));
+  const googleAiOut = googleAi ? { google_ai: { ...googleAi, note: `${GOOGLE_AI_NOTE} scope: "google_ai" lists them by page.` } } : {};
   // Totals leave out searches that look like another tool's rank check, read at the time of the call.
   const totalsOf = async (r: DateRange): Promise<{ totals: Totals; bots: { clicks: number; impressions: number } }> => {
     if (!country) {
@@ -685,6 +745,7 @@ export async function searchConsoleData(
       ...(noisy ? { noisy: true } : {}),
       totals: totalsOut,
       ...leftOut,
+      ...googleAiOut,
       dimension,
       rows: shown,
       total: rows.length,
@@ -709,6 +770,7 @@ export async function searchConsoleData(
       .join(" "),
     totals: totalsOut,
     ...leftOut,
+    ...googleAiOut,
     dimension,
     rows: shown,
     truncated,
@@ -889,8 +951,19 @@ const platformLabel = (key: string) => platformDef(key)?.label ?? key;
 export async function aiVisibilityData(ws: WorkspaceScope, args: { project?: string | number; limit?: number }) {
   const project = await resolveProject(ws, args.project);
   const scope = projectScope(project);
-  const [o, prompts, sources] = await Promise.all([aiOverview(project), getPromptTable(scope), getSources(project)]);
-  if (!prompts.length) return { project: projectInfo(project), tracked: false, message: "No AI prompts tracked yet. Add some on the AI visibility page." };
+  const [o, prompts, sources, googleAi] = await Promise.all([aiOverview(project), getPromptTable(scope), getSources(project), googleAiView(scope, { days: 28, limit: 5 })]);
+  // Search Console's own AI Overview and AI Mode figures: they need no tracked prompts.
+  const totals = googleAiTotalsField(googleAi);
+  const googleSearchAi = totals
+    ? {
+        google_search_ai: {
+          ...totals,
+          ...(googleAi.state === "ready" ? { top_pages: googleAi.pages.map((p) => ({ page: p.page, impressions: p.impressions, clicks: p.clicks })) } : {}),
+          note: `${GOOGLE_AI_NOTE} The last 28 days; get_search_console with scope "google_ai" has every page and other periods.`,
+        },
+      }
+    : {};
+  if (!prompts.length) return { project: projectInfo(project), tracked: false, message: "No AI prompts tracked yet. Add some on the AI visibility page.", ...googleSearchAi };
   const vis = (v: (typeof o)["current"] | null) => v && { mentioned_pct: pct(v.score), answers: v.total, avg_position: round(v.avgPosition) };
   const { rows, total, truncated } = capped(prompts, args.limit);
   return {
@@ -932,6 +1005,7 @@ export async function aiVisibilityData(ws: WorkspaceScope, args: { project?: str
     total_prompts: total,
     truncated,
     top_cited_domains: sources.domains.slice(0, 10).map((d) => ({ domain: d.domain, citations: d.citations, prompts: d.prompts, without_us: d.withoutUs, own: d.own })),
+    ...googleSearchAi,
   };
 }
 

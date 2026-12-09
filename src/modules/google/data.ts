@@ -1,11 +1,12 @@
 import { and, asc, between, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { ga4LandingDaily, googleSyncState, gscBreakdown, gscDaily, gscPages, gscQueries, gscQueryPages, gscUrlInspections } from "@/db/schema";
+import { ga4LandingDaily, googleSyncState, gscAiDaily, gscAiPages, gscBreakdown, gscDaily, gscPages, gscQueries, gscQueryPages, gscUrlInspections } from "@/db/schema";
 import { inScope, type ProjectScope } from "@/lib/workspace";
 import { isLikelyBotQuery, LIKELY_BOT_PATTERN } from "./bot-queries";
 import { STRIKING_RANGE, strikingPages, type PositionRange, type StrikingPage } from "./insights";
 import { pageKey } from "./matching";
+import { GSC_AI_SOURCE } from "./types";
 import { pctChange, type DateRange } from "./windowing";
 
 /** Metric aggregates over a period. Position is impression-weighted, as GSC reports it. */
@@ -414,6 +415,96 @@ export async function recentInspections(scope: ProjectScope, limit = 50) {
     .where(inScope(gscUrlInspections, scope))
     .orderBy(desc(gscUrlInspections.inspectedAt))
     .limit(limit);
+}
+
+// ---------- Google AI (AI Overviews and AI Mode) ----------
+
+/** Clicks, impressions and CTR: Search Console reports no position for AI features. */
+export interface AiTotals {
+  clicks: number;
+  impressions: number;
+  ctr: number;
+}
+
+/**
+ * How far the AI figures were read: null before the first read. `checkedThrough` is the last day
+ * asked for, so a day up to it with no row had no AI impressions, rather than not being read yet.
+ */
+export async function gscAiImport(scope: ProjectScope): Promise<{ checkedThrough: string | null; status: string; message: string | null } | null> {
+  const [r] = await db
+    .select({ latestDate: googleSyncState.latestDate, status: googleSyncState.status, message: googleSyncState.message })
+    .from(googleSyncState)
+    .where(and(inScope(googleSyncState, scope), eq(googleSyncState.source, GSC_AI_SOURCE)));
+  return r ? { checkedThrough: r.latestDate, status: r.status, message: r.message } : null;
+}
+
+export async function gscAiTotals(scope: ProjectScope, range: DateRange): Promise<AiTotals> {
+  const [r] = await db
+    .select({ clicks: sql<number>`coalesce(sum(${gscAiDaily.clicks}), 0)::int`, impressions: sql<number>`coalesce(sum(${gscAiDaily.impressions}), 0)::int` })
+    .from(gscAiDaily)
+    .where(and(inScope(gscAiDaily, scope), between(gscAiDaily.date, range.start, range.end)));
+  return withCtr(r ?? { clicks: 0, impressions: 0 });
+}
+
+/**
+ * Every Google web search impression over the period as Search Console stores it, AI ones
+ * included: what the AI share is a share of. Unlike `gscTotals`, rank checks aren't taken off,
+ * since the AI figures can't be split by search either.
+ */
+export async function gscAllImpressions(scope: ProjectScope, range: DateRange): Promise<number> {
+  const [r] = await db
+    .select({ impressions: sql<number>`coalesce(sum(${gscDaily.impressions}), 0)::int` })
+    .from(gscDaily)
+    .where(and(inScope(gscDaily, scope), between(gscDaily.date, range.start, range.end)));
+  return r?.impressions ?? 0;
+}
+
+/** Each day's AI clicks and impressions in the period, oldest first; a day with none has no row. */
+export async function gscAiSeries(scope: ProjectScope, range: DateRange) {
+  return db
+    .select({ date: sql<string>`${gscAiDaily.date}::text`, clicks: gscAiDaily.clicks, impressions: gscAiDaily.impressions })
+    .from(gscAiDaily)
+    .where(and(inScope(gscAiDaily, scope), between(gscAiDaily.date, range.start, range.end)))
+    .orderBy(asc(gscAiDaily.date));
+}
+
+export interface AiPageRow extends AiTotals {
+  page: string;
+  prevClicks: number | null;
+  prevImpressions: number | null;
+  impressionsDelta: number | null;
+}
+
+/** AI clicks and impressions per page, most impressions first, with the compare period joined in for the pages listed. */
+export async function gscAiByPage(scope: ProjectScope, current: DateRange, previous: DateRange | null, opts: { contains?: string; limit?: number } = {}): Promise<AiPageRow[]> {
+  const t = gscAiPages;
+  const filter = opts.contains ? sql`${pagePathSql(t.page)} ilike ${`%${opts.contains}%`}` : undefined;
+  const agg = { page: t.page, clicks: sql<number>`sum(${t.clicks})::int`, impressions: sql<number>`sum(${t.impressions})::int` };
+  const cur = await db
+    .select(agg)
+    .from(t)
+    .where(and(inScope(t, scope), between(t.date, current.start, current.end), filter))
+    .groupBy(t.page)
+    .orderBy(desc(sql`sum(${t.impressions})`), desc(sql`sum(${t.clicks})`), asc(t.page))
+    .limit(opts.limit ?? 5_000);
+  const prev = new Map<string, { clicks: number; impressions: number }>();
+  if (previous && cur.length) {
+    const rows = await db
+      .select(agg)
+      .from(t)
+      .where(and(inScope(t, scope), between(t.date, previous.start, previous.end), inArray(t.page, cur.map((r) => r.page))))
+      .groupBy(t.page);
+    for (const r of rows) prev.set(r.page, r);
+  }
+  return cur.map((r) => {
+    const p = prev.get(r.page);
+    return {
+      ...withCtr(r),
+      prevClicks: previous ? (p?.clicks ?? 0) : null,
+      prevImpressions: previous ? (p?.impressions ?? 0) : null,
+      impressionsDelta: previous ? r.impressions - (p?.impressions ?? 0) : null,
+    };
+  });
 }
 
 // ---------- GA4 ----------
