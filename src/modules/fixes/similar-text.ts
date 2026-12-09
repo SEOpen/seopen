@@ -34,14 +34,18 @@ const HIDDEN = ["script", "style", "noscript", "template", "svg"];
 export const MIN_OWN_WORDS = 40;
 const SHINGLE = 5;
 
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/[\s.,:;!?·|–—-]+$/, "").trim();
-const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? [];
+/** A block's text as the page shows it: one space between words, none before punctuation. */
+const tidy = (s: string) => s.replace(/\s+/g, " ").replace(/ ([,.;:!?%)\]])/g, "$1").replace(/([(\[]) /g, "$1").trim();
+/** A block's text for comparing: case and trailing punctuation don't count. */
+const key = (s: string) => s.toLowerCase().replace(/[\s.,:;!?·|–—-]+$/, "");
+const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu;
+const words = (s: string) => s.toLowerCase().match(WORD) ?? [];
 
-/** A page's text in blocks, in page order, without scripts, styles and markup. */
+/** A page's text in blocks, in page order and as written, without scripts, styles and markup. */
 export function textBlocks(html: string): string[] {
   const body = withoutElements(stripComments(html), HIDDEN);
   return elements(body, BLOCKS)
-    .map((el) => norm(decodeEntities(stripTags(el.inner))))
+    .map((el) => tidy(decodeEntities(stripTags(el.inner))))
     .filter((t) => wordCount(t) > 0);
 }
 
@@ -54,25 +58,38 @@ function shingles(blocks: string[]): Map<string, string[]> {
   return out;
 }
 
-/** The longest stretch of a page's own words whose every 5-word run the other page has too. */
+/**
+ * The longest stretch of a page's own words whose every 5-word run the other page has too, quoted
+ * as the page writes it: its case and punctuation, from the start of its first word to the end of
+ * its last ("$3,500", not "3 500").
+ */
 function longestShared(blocks: string[], other: Map<string, string[]>): string | null {
-  let best: string[] = [];
+  let best: { text: string; length: number } = { text: "", length: 0 };
   for (const block of blocks) {
-    const w = words(block);
+    const found = [...block.matchAll(WORD)];
+    const w = found.map((m) => m[0].toLowerCase());
     let start = -1;
     for (let i = 0; i + SHINGLE <= w.length + 1; i++) {
       const hit = i + SHINGLE <= w.length && other.has(w.slice(i, i + SHINGLE).join(" "));
       if (hit && start < 0) start = i;
       if (!hit && start >= 0) {
-        const run = w.slice(start, i - 1 + SHINGLE);
-        if (run.length > best.length) best = run;
+        const end = i - 1 + SHINGLE;
+        if (end - start > best.length) best = { text: quoteSpan(block, found[start], found[end - 1]), length: end - start };
         start = -1;
       }
     }
   }
   if (best.length < 8) return null;
-  const text = best.join(" ");
-  return text.length > 140 ? `${text.slice(0, 137).replace(/\s+\S*$/, "")}…` : text;
+  return best.text.length > 140 ? `${best.text.slice(0, 137).replace(/\s+\S*$/, "").replace(/[,;:.]$/, "")}…` : best.text;
+}
+
+/** The block's text from one word to another, widened to whole tokens ("$3,500" keeps its "$"). */
+function quoteSpan(block: string, first: RegExpMatchArray, last: RegExpMatchArray): string {
+  let from = first.index!;
+  let to = last.index! + last[0].length;
+  while (from > 0 && !/\s/.test(block[from - 1])) from--;
+  while (to < block.length && !/\s/.test(block[to])) to++;
+  return block.slice(from, to).replace(/[,;:]$/, "");
 }
 
 const pct = (part: number, whole: number) => (whole ? Math.round((100 * part) / whole) : 0);
@@ -82,10 +99,10 @@ const pct = (part: number, whole: number) => (whole ? Math.round((100 * part) / 
  * Null when either page has too few words of its own to say anything about.
  */
 export function measureSimilarText(page: string, match: string, reference: { html: string; path: string }, now = new Date()): SimilarText | null {
-  const site = new Set(textBlocks(reference.html));
+  const site = new Set(textBlocks(reference.html).map(key));
   const read = (html: string) => {
     const blocks = textBlocks(html);
-    const own = blocks.filter((b) => !site.has(b));
+    const own = blocks.filter((b) => !site.has(key(b)));
     const total = blocks.reduce((n, b) => n + wordCount(b), 0);
     const ownWords = own.reduce((n, b) => n + wordCount(b), 0);
     return { own, total, ownWords };

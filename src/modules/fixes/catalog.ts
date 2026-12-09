@@ -303,8 +303,15 @@ export function similarTextLine(evidence: Record<string, unknown> | null | undef
   if (!m || typeof m.own_shared_pct !== "number" || typeof m.site_wide_pct !== "number" || typeof m.reference !== "string") return null;
   const sample = typeof m.sample === "string" && m.sample ? `, such as “${m.sample}”` : "";
   const where = m.reference === "/" ? "the home page" : m.reference;
-  return `Read from both live pages: ${m.own_shared_pct}% of their own wording is the same${sample}. ${m.site_wide_pct}% of this page's text is also on ${where}, so it's text the site repeats.`;
+  const site =
+    m.site_wide_pct >= SITE_TEXT_EXPLAINS_PCT
+      ? `${m.site_wide_pct}% of this page's text is also on ${where}, so much of what the pages share is text the site repeats.`
+      : `Only ${m.site_wide_pct}% of this page's text is also on ${where}, so text the site repeats doesn't explain the match.`;
+  return `Read from both live pages: ${m.own_shared_pct}% of their own wording is the same${sample}. ${site}`;
 }
+
+/** From this share of a page's text on the reference page too, the site's repeated text is a real part of why pages look alike. */
+const SITE_TEXT_EXPLAINS_PCT = 30;
 
 /** The other pages past the closest match that the crawl also found alike: ", and 2 more similar pages". */
 const moreSimilar = (n: number) => (n ? `, and ${n} more similar ${n === 1 ? "page" : "pages"}` : "");

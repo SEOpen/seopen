@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const { measureSimilarText, textBlocks } = await import("./similar-text");
+const { similarTextLine } = await import("./catalog");
 
 /** A made-up site's template: a menu, a closing call to action and a footer, on every page. */
 const page = (main: string) => `<!doctype html><html><head><title>Fernhill</title><script>var x = "<p>not text</p>";</script></head><body>
@@ -17,9 +18,9 @@ const prose = (topic: string, n: number) =>
 const home = { html: page("<h1>Fernhill Roasters</h1><p>Small batch coffee from a small roastery by the river.</p>"), path: "/" };
 
 describe("textBlocks", () => {
-  it("reads blocks of visible text, never scripts", () => {
+  it("reads blocks of visible text as written, never scripts", () => {
     const blocks = textBlocks(page("<p>Hello <b>there</b>, friend.</p>"));
-    expect(blocks).toContain("hello there , friend");
+    expect(blocks).toContain("Hello there, friend.");
     expect(blocks.join(" ")).not.toContain("not text");
   });
 });
@@ -45,7 +46,28 @@ describe("measureSimilarText", () => {
     expect(result!.sample).toMatch(/kenyan beans grow at altitude/);
   });
 
+  it("quotes the shared wording as the page writes it", () => {
+    const pricing = "<p>Our Starter plan is $400 a month on a 12-month term, then month to month, or $3,500 one-time for up to five pages, with the copy written for you.</p>";
+    const result = measureSimilarText(page(`<h1>Roofers</h1>${pricing}${prose("roofing", 2)}`), page(`<h1>Plumbers</h1>${pricing}${prose("plumbing", 2)}`), home);
+    expect(result!.sample).toContain("$400 a month on a 12-month term, then month to month, or $3,500 one-time");
+    expect(result!.sample).toMatch(/^Our Starter plan/);
+  });
+
   it("says nothing about a page too thin to measure", () => {
     expect(measureSimilarText(page("<p>Just a few words here.</p>"), page(prose("colombian", 4)), home)).toBeNull();
+  });
+});
+
+describe("similarTextLine", () => {
+  const line = (site_wide_pct: number, sample: string | null = null) =>
+    similarTextLine({ similar_text: { own_shared_pct: 2, site_wide_pct, site_wide_match_pct: site_wide_pct, sample, reference: "/", measured_at: "2026-12-09T00:00:00Z" } });
+
+  it("says the site's repeated text explains the likeness only when it's a large share", () => {
+    expect(line(54)).toBe("Read from both live pages: 2% of their own wording is the same. 54% of this page's text is also on the home page, so much of what the pages share is text the site repeats.");
+    expect(line(3)).toBe("Read from both live pages: 2% of their own wording is the same. Only 3% of this page's text is also on the home page, so text the site repeats doesn't explain the match.");
+  });
+
+  it("quotes the sample when there is one", () => {
+    expect(line(8, "$400 a month")).toContain("the same, such as “$400 a month”.");
   });
 });
