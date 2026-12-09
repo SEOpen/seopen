@@ -41,6 +41,8 @@ const LABELS: Record<string, string> = {
   ga4_landing_daily: "Google Analytics: landing pages by day",
   google_accounts: "Connected Google accounts",
   google_sync_state: "Analytics sources: import progress",
+  gsc_ai_daily: "Search Console: Google AI totals by day",
+  gsc_ai_pages: "Search Console: Google AI pages",
   gsc_breakdown: "Search Console: countries and devices",
   gsc_daily: "Search Console: totals by day",
   gsc_pages: "Search Console: pages",
