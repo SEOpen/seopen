@@ -455,7 +455,11 @@ function googleAiTotalsField(view: GoogleAiView) {
   return {
     available: true as const,
     period: view.current,
-    compared_with: view.previous ?? "nothing: the period before isn't all inside the days Google has AI figures for",
+    compared_with:
+      view.previous ??
+      (view.firstDay > GSC_AI_FIRST_DAY
+        ? `nothing: this site's Search Console data starts ${view.firstDay}, so the period before isn't all stored`
+        : `nothing: the period before reaches back before ${GSC_AI_FIRST_DAY}, when Google started these figures`),
     checked_through: view.checkedThrough,
     current: t(view.totals, view.share),
     previous: view.previousTotals && t(view.previousTotals, view.previousShare),
