@@ -27,7 +27,7 @@ import { instrumentServer } from "./analytics";
 
 export const SERVER_INFO = { name: "seopen", title: "SEOpen", version: "1.0.0", websiteUrl: siteOrigin() };
 
-export const INSTRUCTIONS = `SEOpen holds one workspace's SEO data: Search Console, GA4, rank tracking, site audits, AI visibility (how often ChatGPT, Perplexity, Gemini, Claude and Google's AI Overviews mention the site), Local SEO (Google Maps rankings across a grid around a business), backlink snapshots and saved keyword lists.
+export const INSTRUCTIONS = `SEOpen holds one workspace's SEO data: Search Console (including its clicks and impressions from Google's AI Overviews and AI Mode), GA4, rank tracking, site audits, AI visibility (how often ChatGPT, Perplexity, Gemini, Claude and Google's AI Overviews mention the site), Local SEO (Google Maps rankings across a grid around a business), backlink snapshots and saved keyword lists.
 
 Start with list_projects, then get_overview or what_changed for a project. list_fixes says what's worth fixing on the site, and get_fix what to change. Each change includes the period it is compared with. A module's last_run_failed means its numbers predate its newest attempt, and not_confirmed measures how much of a rank figure rests on positions no look could confirm. Most tools take \`project\` as an id or domain; it can be left out when the workspace has one project.
 

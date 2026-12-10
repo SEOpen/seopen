@@ -126,6 +126,11 @@ describe("appNav", () => {
     for (const i of marked) expect(i.badge).toBe(rules.notIncludedLabel);
     expect(appNav({ count: 1, currentId: 3, pathname: "/" }).flatMap((g) => g.items).some((i) => i.badge)).toBe(false);
   });
+  it("never locks AI visibility, whose Search Console part is on every plan", () => {
+    const nav = appNav({ count: 1, currentId: 3, pathname: "/", notIncluded: ["ai", "rank"] });
+    expect(item(nav, "AI visibility")?.badge).toBeUndefined();
+    expect(item(nav, "Rankings")?.badge).toBe(rules.notIncludedLabel || undefined);
+  });
   it("asks the plan about every module it lists, and nothing that isn't one", () => {
     expect(NAV_MODULES).toEqual(expect.arrayContaining(["audit", "fixes", "google", "ga4", "rank", "keywords", "local", "ai", "backlinks", "domains"]));
     expect(NAV_MODULES).toHaveLength(10);
