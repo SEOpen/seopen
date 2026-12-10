@@ -50,3 +50,14 @@ export function problemSync(
   }
   return { kind: "stale", detail: row.lastSuccessAt ? `No success for ${Math.floor(days)} days` : `Ran ${Math.floor(days)} days ago and never succeeded` };
 }
+
+/**
+ * The Search Console AI read (`gsc_ai`) runs only after the project's Search Console sync has saved,
+ * so when that sync is broken the AI read stops too. Its line would repeat the same cause, so a
+ * project's `gsc_ai` problem is left out while its `gsc` sync has one. The AI read's own failures
+ * still show whenever Search Console itself is fine.
+ */
+export function withoutKnockOn<T extends { projectId: number; source: string }>(problems: T[]): T[] {
+  const searchConsoleDown = new Set(problems.filter((p) => p.source === "gsc").map((p) => p.projectId));
+  return problems.filter((p) => !(p.source === "gsc_ai" && searchConsoleDown.has(p.projectId)));
+}
