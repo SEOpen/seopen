@@ -192,6 +192,8 @@ const GROUPS: readonly { label: string; modules: readonly NavModule[] }[] = [
         label: "AI visibility",
         icon: "ai",
         module: "ai",
+        // A plan without tracked prompts still sees Search Console's AI figures on this page.
+        partOnEveryPlan: true,
         tabs: [
           { href: "/ai", label: "Overview" },
           { href: "/ai/actions", label: "Actions" },
@@ -250,8 +252,9 @@ const GROUPS: readonly { label: string; modules: readonly NavModule[] }[] = [
   {
     label: "Content",
     modules: [
-      { href: "/content/briefs", label: "Content briefs", icon: "briefs" },
-      { href: "/content/refresh", label: "Page refresh", icon: "refresh" },
+      // Each keeps the plan mark of the module it was a page of: a brief is keyword research, a refresh is a fix.
+      { href: "/content/briefs", label: "Content briefs", icon: "briefs", module: "keywords" },
+      { href: "/content/refresh", label: "Page refresh", icon: "refresh", module: "fixes" },
     ],
   },
 ];

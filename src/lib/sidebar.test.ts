@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { parseNavOpen } from "./sidebar";
+import { parseNavFolded } from "./sidebar";
 
-describe("parseNavOpen", () => {
-  it("reads the saved list of open groups", () => {
-    expect(parseNavOpen('["Rankings","AI"]')).toEqual(["Rankings", "AI"]);
-    expect(parseNavOpen("[]")).toEqual([]);
+describe("parseNavFolded", () => {
+  it("reads the saved list of folded groups", () => {
+    expect(parseNavFolded('["Rankings","AI"]')).toEqual(["Rankings", "AI"]);
+    expect(parseNavFolded("[]")).toEqual([]);
   });
 
   it("takes anything unreadable as no choice", () => {
-    for (const raw of ["", "not json", "{}", '"Rankings"', "null"]) expect(parseNavOpen(raw), raw).toEqual([]);
-    expect(parseNavOpen('["Rankings", 3, null, "AI"]')).toEqual(["Rankings", "AI"]);
+    for (const raw of ["", "not json", "{}", '"Rankings"', "null"]) expect(parseNavFolded(raw), raw).toEqual([]);
+    expect(parseNavFolded('["Rankings", 3, null, "AI"]')).toEqual(["Rankings", "AI"]);
   });
 });

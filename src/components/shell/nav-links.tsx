@@ -93,13 +93,14 @@ function PlanMark({ text }: { text?: string }) {
 const rowTitle = (item: NavGroup["items"][number]) => (item.badge ? `${item.label} (${item.badge})` : item.label);
 
 /**
- * Folding, on a short window only (`short:`, one too short to show every row, from md up): a group's heading becomes a
- * button and a closed group shows no rows, so the whole column fits without scrolling. `open` is the
- * groups showing; the group with the current page is always one of them. On a taller window, on the
- * rail and in the phone drawer every group shows and the heading is plain text.
+ * Folding, on a short window only (`short:`, under 900px tall from md up): a group's heading becomes a
+ * button, and a group someone folded shows no rows, so the column can be kept from scrolling. `closed`
+ * is the groups folded; every group is open until someone folds it, and the group with the current
+ * page shows whatever was chosen. On a taller window, on the rail and in the phone drawer every group
+ * shows and the heading is plain text.
  */
 export interface NavFold {
-  open: ReadonlySet<string>;
+  closed: ReadonlySet<string>;
   /** Absent on a still picture of the sidebar: the headings show which groups are folded and do nothing. */
   toggle?: (label: string) => void;
   /** Fold whatever the window's height: a sidebar drawn inside a frame shorter than the window, as the site's app mockups are. */
@@ -136,7 +137,7 @@ export function NavLinks({ groups, label = "Main", onOpen, fold }: { groups: Nav
     <nav aria-label={label} className={cn("flex flex-col gap-5 md:gap-3", fold?.always ? "md:gap-1.5" : "short:gap-1.5")}>
       {groups.map((g, i) => {
         // A group holding the current page never folds away, whatever was chosen.
-        const shown = !fold || !g.label || fold.open.has(g.label) || g.items.some((item) => item.active);
+        const shown = !fold || !g.label || !fold.closed.has(g.label) || g.items.some((item) => item.active);
         const listId = g.label ? `nav-${g.label.toLowerCase().replace(/\W+/g, "-")}` : undefined;
         return (
           <div key={g.label ?? i}>

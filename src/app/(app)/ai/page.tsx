@@ -20,6 +20,7 @@ import { mondayJobTime } from "@/lib/schedule";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
 import { aiFigures, aiSentence, platformCount, trendChart } from "@/modules/ai/brief";
 import { AiTabs, Bar, RunStatus } from "@/modules/ai/components/chrome";
+import { GoogleAiTraffic } from "@/modules/ai/components/google-ai-traffic";
 import { RunButton } from "@/modules/ai/components/run-controls";
 import { VisibilityTrend } from "@/modules/ai/components/visibility-trend";
 import { setIncludeBranded } from "@/modules/ai/actions";
@@ -28,6 +29,7 @@ import { aiFailure, aiRunLabel } from "@/modules/ai/failure";
 import { withFailedPlatforms } from "@/modules/ai/metrics";
 import { PLATFORM_KEYS, PLATFORMS, platformLabel } from "@/modules/ai/platforms";
 import { estimateRun } from "@/modules/ai/run";
+import { googleAiView } from "@/modules/google/google-ai";
 
 export const metadata = { title: "AI visibility" };
 
@@ -36,7 +38,7 @@ const ASSISTANTS = new Intl.ListFormat("en-US", { type: "conjunction" }).format(
 export default async function AiOverviewPage() {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
-  const [ws, gate, spend, researchBlock, timeZone, prompts, overview, estimate, running, [newest]] = await Promise.all([
+  const [ws, gate, spend, researchBlock, timeZone, prompts, overview, estimate, running, [newest], googleAi] = await Promise.all([
     currentWorkspace(),
     checkGate(project.workspaceId),
     spendState(project.workspaceId),
@@ -47,6 +49,7 @@ export default async function AiOverviewPage() {
     estimateRun(project),
     activeRun(projectScope(project)),
     listRuns(projectScope(project), 1),
+    googleAiView(projectScope(project)),
   ]);
   const failure = !running && newest ? pageFailure(aiFailure({ status: newest.status, error: newest.error, createdAt: newest.startedAt }, timeZone), gate("ai", project.id)) : null;
   // The plan policy says whether this workspace sees dollar estimates: every one on a copy without plans.
@@ -68,7 +71,7 @@ export default async function AiOverviewPage() {
         description={
           // Free tracks no questions, so its page is about what it does see.
           onStarter
-            ? `How often ChatGPT, Perplexity, Gemini and Claude name ${project.name} when asked the questions your customers ask.`
+            ? `How often Google's AI Overviews and AI Mode show ${project.name}, from Search Console.`
             : `How often ${ASSISTANTS} name ${project.name} when asked your tracked questions. ${aiRunLabel(lastRunAt ? formatDateTimeZoned(lastRunAt, timeZone) : null, failure)}, asked weekly on ${days}.`
         }
         actions={
@@ -91,16 +94,10 @@ export default async function AiOverviewPage() {
       <RunStatus scope={projectScope(project)} canRun={prompts.some((p) => p.active)} answersAt={lastRunAt} />
 
       {onStarter ? (
-        // Free asks no questions: what Starter adds, and where its own Google AI figures are.
+        // Free sees what it has first, Search Console's figures, then what Starter adds.
         <>
+          <GoogleAiTraffic view={googleAi} />
           <PlanFeature module="ai" />
-          <p className="mt-6 text-sm text-secondary">
-            Every plan sees how often Google&apos;s AI Overviews and AI Mode show {project.name}, from Search Console, on{" "}
-            <Link href="/ai/google" className="text-accent underline-offset-3 hover:underline">
-              Google AI
-            </Link>
-            .
-          </p>
         </>
       ) : !prompts.length ? (
         <EmptyState

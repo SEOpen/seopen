@@ -8,7 +8,7 @@ import { ThemeToggle } from "@/components/brand/theme-toggle";
 import { LogoMark, Wordmark } from "@/components/brand/wordmark";
 import { projectIdFromPath } from "@/lib/project-cookie";
 import type { ShellData } from "@/lib/shell";
-import { isSidebarRail, navOpenSnapshot, parseNavOpen, setNavOpen, setSidebarRail, subscribeNavOpen, subscribeSidebar } from "@/lib/sidebar";
+import { isSidebarRail, navFoldedSnapshot, parseNavFolded, setNavFolded, setSidebarRail, subscribeNavFolded, subscribeSidebar } from "@/lib/sidebar";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./command-palette";
 import { focusRing, idle, NavLinks, railIcon, RowMark, rowClass, type NavFold } from "./nav-links";
@@ -46,16 +46,16 @@ function CollapseButton() {
   );
 }
 
-/** Which groups are open on a short window: this browser's saved choice, none on the server and the first paint. */
+/** Which groups someone folded on a short window: this browser's saved choice, none on the server and the first paint. */
 function useNavFold(): NavFold {
-  const raw = useSyncExternalStore(subscribeNavOpen, navOpenSnapshot, () => "[]");
-  const open = useMemo(() => new Set(parseNavOpen(raw)), [raw]);
+  const raw = useSyncExternalStore(subscribeNavFolded, navFoldedSnapshot, () => "[]");
+  const closed = useMemo(() => new Set(parseNavFolded(raw)), [raw]);
   const toggle = useCallback((label: string) => {
-    const next = new Set(parseNavOpen(navOpenSnapshot()));
+    const next = new Set(parseNavFolded(navFoldedSnapshot()));
     if (!next.delete(label)) next.add(label);
-    setNavOpen([...next]);
+    setNavFolded([...next]);
   }, []);
-  return { open, toggle };
+  return { closed, toggle };
 }
 
 /**
@@ -63,7 +63,7 @@ function useNavFold(): NavFold {
  * and a drawer below it. Only the nav list scrolls, so the switcher and the account stay in reach,
  * and popovers aren't clipped because neither of those sits in the scroller.
  */
-function SidebarFrame({ pathname, home, top, groups, footer, palette, mobileLabel, folds }: { pathname: string; home: string; top?: ReactNode; groups: NavGroup[]; footer: ReactNode; palette: PaletteGroup[]; mobileLabel?: ReactNode; /** The groups fold on a short window (the app's sidebar; Admin has no groups). */ folds?: boolean }) {
+function SidebarFrame({ pathname, home, top, groups, footer, palette, mobileLabel, folds }: { pathname: string; home: string; top?: ReactNode; groups: NavGroup[]; footer: ReactNode; palette: PaletteGroup[]; mobileLabel?: ReactNode; /** The groups can be folded on a short window (the app's sidebar; Admin has no groups). */ folds?: boolean }) {
   const fold = useNavFold();
   // Open only while the path it was opened on is current, so any navigation closes it without an effect.
   const [drawerOn, setDrawerOn] = useState<string | null>(null);

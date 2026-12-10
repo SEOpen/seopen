@@ -147,15 +147,19 @@ describe("appNav", () => {
     for (const i of marked) expect(i.badge).toBe(rules.notIncludedLabel);
     expect(appNav({ count: 1, currentId: 3, pathname: "/" }).flatMap((g) => g.items).some((i) => i.badge)).toBe(false);
   });
-  it("never locks Google AI, whose Search Console part is on every plan, and locks AI visibility with the plan", () => {
+  it("never locks the AI rows, whose Search Console part is on every plan", () => {
     const nav = appNav({ count: 1, currentId: 3, pathname: "/", notIncluded: ["ai", "rank"] });
+    expect(item(nav, "AI visibility")?.badge).toBeUndefined();
     expect(item(nav, "Google AI")?.badge).toBeUndefined();
-    expect(item(nav, "AI visibility")?.badge).toBe(rules.notIncludedLabel || undefined);
     expect(item(nav, "Rankings")?.badge).toBe(rules.notIncludedLabel || undefined);
   });
-  it("never locks a row no plan gates: the competitor list, briefs, page refresh and agents", () => {
+  it("gives a page that got its own row the plan mark of the module it was a page of", () => {
+    const nav = appNav({ count: 1, currentId: 3, pathname: "/", notIncluded: ["keywords", "fixes", "google"] });
+    for (const label of ["Content briefs", "Page refresh", "Indexing"]) expect(item(nav, label)?.badge, label).toBe(rules.notIncludedLabel || undefined);
+  });
+  it("never locks a row no plan gates: the competitor list, agents, alerts and settings", () => {
     const nav = appNav({ count: 1, currentId: 3, pathname: "/", notIncluded: [...NAV_MODULES] });
-    for (const label of ["Competitors", "Content briefs", "Page refresh", "Agents", "Alerts", "Settings"]) expect(item(nav, label)?.badge).toBeUndefined();
+    for (const label of ["Competitors", "Agents", "Alerts", "Settings"]) expect(item(nav, label)?.badge).toBeUndefined();
   });
   it("asks the plan about every module it lists, and nothing that isn't one", () => {
     expect(NAV_MODULES).toEqual(expect.arrayContaining(["audit", "fixes", "google", "ga4", "rank", "keywords", "local", "ai", "backlinks", "domains"]));
