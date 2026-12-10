@@ -147,6 +147,39 @@ describe("next.config.ts host rules", () => {
     }
   });
 
+  it("sends a page that moved to where it is now, keeping what followed and the query", async () => {
+    const one = async (from: string) => getRedirectUrl(await at(`https://preview.seopen.example${from}`, false));
+    expect(await one("/ga4")).toBe("https://preview.seopen.example/analytics");
+    expect(await one("/ga4?posthog_connected=1")).toBe("https://preview.seopen.example/analytics?posthog_connected=1");
+    expect(await one("/gsc/indexing")).toBe("https://preview.seopen.example/indexing");
+    expect(await one("/gsc/inspect?url=https%3A%2F%2Ffernhill.example%2Fa")).toBe("https://preview.seopen.example/indexing/inspect?url=https%3A%2F%2Ffernhill.example%2Fa");
+    expect(await one("/gsc/sitemaps")).toBe("https://preview.seopen.example/indexing/sitemaps");
+    expect(await one("/keywords/briefs")).toBe("https://preview.seopen.example/content/briefs");
+    expect(await one("/keywords/briefs/12")).toBe("https://preview.seopen.example/content/briefs/12");
+    expect(await one("/keywords/briefs/12/markdown")).toBe("https://preview.seopen.example/content/briefs/12/markdown");
+    expect(await one("/fixes/refresh?url=https%3A%2F%2Ffernhill.example%2Fa")).toBe("https://preview.seopen.example/content/refresh?url=https%3A%2F%2Ffernhill.example%2Fa");
+    expect(await one("/domains/teardowns/4")).toBe("https://preview.seopen.example/competitors/teardowns/4");
+    expect(await one("/backlinks/toxic")).toBe("https://preview.seopen.example/backlinks/review");
+    expect(await one("/backlinks/toxic/disavow?project=3")).toBe("https://preview.seopen.example/backlinks/review/disavow?project=3");
+    expect(await one("/rank/cannibalization")).toBe("https://preview.seopen.example/rank/competing-pages");
+    expect((await at("https://preview.seopen.example/ga4", false)).status).toBe(308);
+  });
+
+  it("leaves the pages that didn't move, and their neighbours, alone", async () => {
+    for (const p of ["/gsc", "/gsc/pages", "/keywords", "/keywords/lists", "/fixes", "/domains", "/domains/gap", "/backlinks", "/backlinks/gap", "/rank", "/analytics", "/ga4x"]) {
+      expect(getRedirectUrl(await at(`https://preview.seopen.example${p}`, false)), p).toBeNull();
+    }
+  });
+
+  it("moves an old address on the app host too, before the proxy could take it for a marketing page", async () => {
+    expect(getRedirectUrl(await at("https://app.getseopen.com/ga4"))).toBe("https://app.getseopen.com/analytics");
+    expect(getRedirectUrl(await at("https://app.getseopen.com/gsc/indexing"))).toBe("https://app.getseopen.com/indexing");
+    // On the site host an old address still ends on the app host: first to its new address, then across.
+    expect(getRedirectUrl(await at("https://getseopen.com/ga4"))).toBe("https://getseopen.com/analytics");
+    expect(getRedirectUrl(await at("https://getseopen.com/analytics"))).toBe("https://app.getseopen.com/analytics");
+    expect(getRedirectUrl(await at("https://getseopen.com/gsc/indexing"))).toBe("https://app.getseopen.com/gsc/indexing");
+  });
+
   it("adds no host rules on one host", async () => {
     expect(getRedirectUrl(await at("https://preview.seopen.example/rank", false))).toBeNull();
     expect(isRewrite(await at("https://preview.seopen.example/", false))).toBe(false);

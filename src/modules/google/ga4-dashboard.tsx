@@ -122,8 +122,8 @@ function View({ data: d }: { data: Ga4DashboardData }) {
 export const dashboard: DashboardModule<Ga4DashboardData> = {
   id: "ga4",
   label: "Analytics",
-  href: "/ga4",
-  setup: { text: "no Analytics data yet", href: "/ga4" },
+  href: "/analytics",
+  setup: { text: "no Analytics data yet", href: "/analytics" },
   load,
   failures: analyticsFailures,
   describe,

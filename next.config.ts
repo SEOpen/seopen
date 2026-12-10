@@ -5,6 +5,7 @@ import { planPolicyAliases } from "./src/lib/billing/policy-file";
 import { billingProviderFile } from "./src/lib/billing/provider-file";
 import { docsRedirects, hasMarketingSite } from "./src/lib/docs-redirects";
 import { APP_PREFIXES, splitHosts } from "./src/lib/hosts";
+import { MOVED_ROUTES } from "./src/lib/moved-routes";
 import { publicSignupAliases } from "./src/lib/public-signup/file";
 import { PROXY_BODY_LIMIT_BYTES } from "./src/lib/web/body-limit";
 
@@ -38,6 +39,9 @@ const nextConfig: NextConfig = {
     const rules = [
       { source: "/login", destination: "/sign-in", permanent: true },
       { source: "/guide", destination: hosts ? `https://${hosts.site}/docs` : "/docs", permanent: true },
+      // App pages that moved (src/lib/moved-routes.ts). On split hosts an old address on the site host
+      // lands on the new one, which the rules above the list then send to the app host.
+      ...MOVED_ROUTES.map((r) => ({ ...r, permanent: true })),
       ...docsRedirects(process.cwd()),
     ];
     if (!hosts) return [trailingSlash, ...rules];

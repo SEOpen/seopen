@@ -77,7 +77,7 @@ function View({ data: d }: { data: DomainsDashboardData }) {
 
 export const dashboard: DashboardModule<DomainsDashboardData> = {
   id: "domains",
-  label: "Domain analysis",
+  label: "Domain research",
   href: "/domains",
   setup: { text: "no domain snapshot yet", href: "/domains" },
   load,

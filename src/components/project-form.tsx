@@ -145,7 +145,7 @@ export function ProjectForm({
         </span>
         <CityPicker country={market} value={city} onChange={setCity} name="cityCode" label="City you want to rank in" />
         <p className="text-xs font-normal text-muted">
-          Rankings and the live top 10 in Keyword research search from this city, so you see what people there see. Domain analysis, AI visibility and keyword
+          Rankings and the live top 10 in Keyword research search from this city, so you see what people there see. Domain research, AI visibility and keyword
           metrics stay on the country, because that data isn&apos;t available by city.
         </p>
         {suggestion && !city && (

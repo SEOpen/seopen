@@ -54,7 +54,7 @@ export default async function PagesPage({ searchParams }: PageProps<"/domains/pa
   return (
     <>
       <PageHeader
-        title="Domain analysis"
+        title="Domain research"
         description={c.q ? <DomainSource text={`The pages of ${c.q} that earn the most estimated Google traffic in ${location}.`} loads={() => [loadPages(c)]} /> : `The pages of a domain that earn the most estimated Google traffic in ${location}.`}
         actions={c.q && !c.free ? form : undefined}
       />

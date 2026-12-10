@@ -20,7 +20,7 @@ describe("Integration", () => {
     const fine = renderToStaticMarkup(<Integration name="Search Console" connected="example.com" connectHref="/gsc" />);
     expect(fine).toContain("example.com");
     expect(fine).not.toContain("Reconnect");
-    expect(renderToStaticMarkup(<Integration name="Analytics" connected={null} connectHref="/ga4" />)).toContain(">Connect<");
+    expect(renderToStaticMarkup(<Integration name="Analytics" connected={null} connectHref="/analytics" />)).toContain(">Connect<");
     expect(renderToStaticMarkup(<Integration name="Analytics" connected={null} connectHref={null} />)).toContain("Not connected");
   });
 });

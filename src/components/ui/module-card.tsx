@@ -75,7 +75,7 @@
  *
  *   id         label                 href               setup.text                     setup.href
  *   google     Search Console        /gsc               no Search Console data yet     /gsc
- *   ga4        Analytics             /ga4               no Analytics data yet          /ga4
+ *   ga4        Analytics             /analytics               no Analytics data yet          /analytics
  *   rank       Rankings              /rank              no tracked keywords yet        /rank
  *   local      Local SEO             /local             no Google Maps listing tracked yet  /local
  *   domains    Domain analysis       /domains           no domain snapshot yet         /domains
@@ -169,7 +169,7 @@
  * google     KPIs Impressions (countDelta), CTR (points), Search Console position (decimal, goodWhen
  *            "down", rank); `changes` also has Clicks. describe "28 days to Oct 27, 2026", baseline
  *            "previous 28 days".
- * ga4        Lives in src/modules/google/ga4-dashboard.tsx (google owns /gsc and /ga4; ids are
+ * ga4        Lives in src/modules/google/ga4-dashboard.tsx (google owns /gsc and /analytics; ids are
  *            unique). KPIs Organic sessions, Key events (countDelta), Engagement rate (points:
  *            engaged / sessions, "–" with no sessions), Revenue (a percentage, formatUsd(n, 0)) only
  *            when either window has revenue. Same 28-day windows as google: describe "28 days to

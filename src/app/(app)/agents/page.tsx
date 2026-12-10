@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { rules } from "@/plan-policy/rules";
 import { currentWorkspace } from "@/lib/workspace/current";
 
-export const metadata = { title: "MCP" };
+export const metadata = { title: "Agents" };
 
 /** What a key that may spend on research lookups may do, after "Read and". */
 const RESEARCHES = rules.hasPlans ? "spend credits" : "run research lookups";
@@ -51,7 +51,7 @@ export default async function AgentsPage() {
   return (
     <>
       <PageHeader
-        title="MCP"
+        title="Agents"
         description="Claude, ChatGPT, Claude Code, Cursor and other AI agents can work with this workspace's SEO data through SEOpen's MCP server, with an app you connect or a key you make."
       />
       {apps.length > 0 && (

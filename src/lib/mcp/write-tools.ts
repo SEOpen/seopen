@@ -554,7 +554,7 @@ export function registerWriteTools(server: McpServer, principal: Principal, run:
     "save_teardown",
     {
       title: "Save a teardown",
-      description: `Saves a competitor teardown to the project, shown on Domains → Teardowns in SEOpen: a summary, what the site does to win its traffic (findings), and 1 to ${TL.moves} moves for the user's own site. Plain text: blank lines split paragraphs, and Markdown and HTML show as typed. Nothing is looked up or spent. Without confirm: true it changes nothing and says what it would do.`,
+      description: `Saves a competitor teardown to the project, shown on Competitors → Teardowns in SEOpen: a summary, what the site does to win its traffic (findings), and 1 to ${TL.moves} moves for the user's own site. Plain text: blank lines split paragraphs, and Markdown and HTML show as typed. Nothing is looked up or spent. Without confirm: true it changes nothing and says what it would do.`,
       inputSchema: z.object({
         project,
         domain: z.string().min(3).max(253).describe("The site taken apart, such as example.com."),

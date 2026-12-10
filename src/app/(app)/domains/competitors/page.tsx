@@ -37,7 +37,7 @@ export default async function CompetitorsPage({ searchParams }: PageProps<"/doma
   return (
     <>
       <PageHeader
-        title="Domain analysis"
+        title="Domain research"
         description={c.q ? <DomainSource text={`Domains that compete with ${c.q} for the same Google keywords in ${location}.`} loads={() => [loadCompetitors(c)]} /> : `Domains that compete with a domain for the same Google keywords in ${location}.`}
         actions={c.q && !c.free ? form : undefined}
       />

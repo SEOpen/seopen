@@ -3,9 +3,12 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  ChevronDown,
   ClipboardList,
   Coins,
+  FilePenLine,
   FileSearch,
+  FileText,
   Globe,
   LayoutDashboard,
   LayoutGrid,
@@ -14,7 +17,10 @@ import {
   MapPin,
   MessageSquareQuote,
   Plug,
+  ScanSearch,
   Settings,
+  Sparkles,
+  Swords,
   Telescope,
   TrendingUp,
   UserRoundPlus,
@@ -36,6 +42,11 @@ export const ICONS: Record<NavIconKey, LucideIcon> = {
   ai: MessageSquareQuote,
   mcp: Plug,
   fixes: Wrench,
+  indexing: ScanSearch,
+  googleAi: Sparkles,
+  competitors: Swords,
+  briefs: FileText,
+  refresh: FilePenLine,
   local: MapPin,
   backlinks: Link2,
   settings: Settings,
@@ -81,51 +92,84 @@ function PlanMark({ text }: { text?: string }) {
 /** A row's tooltip: its label, and the plan mark when it has one. */
 const rowTitle = (item: NavGroup["items"][number]) => (item.badge ? `${item.label} (${item.badge})` : item.label);
 
+/**
+ * Folding, on a short window only (`short:`, under 900px tall from md up): a group's heading becomes a
+ * button and a closed group shows no rows, so the whole column fits without scrolling. `open` is the
+ * groups showing; the group with the current page is always one of them. On a taller window, on the
+ * rail and in the phone drawer every group shows and the heading is plain text.
+ */
+export interface NavFold {
+  open: ReadonlySet<string>;
+  toggle: (label: string) => void;
+}
+
 /** The sidebar's rows. In their own file so the marketing site's app mockups draw the same rows without the sidebar's client code. */
-export function NavLinks({ groups, label = "Main", onOpen }: { groups: NavGroup[]; label?: string; /** Rows become buttons that call this, not links: the site's working demo. */ onOpen?: (item: NavGroup["items"][number]) => void }) {
+export function NavLinks({ groups, label = "Main", onOpen, fold }: { groups: NavGroup[]; label?: string; /** Rows become buttons that call this, not links: the site's working demo. */ onOpen?: (item: NavGroup["items"][number]) => void; fold?: NavFold }) {
   return (
     // Tighter from md, so the whole column fits a laptop window about 900px tall; the phone drawer keeps the
     // room for thumbs.
     // A labelled group is a section: its heading, then its rows on a hairline guide. The rail drops both.
-    <nav aria-label={label} className="flex flex-col gap-5 md:gap-3">
-      {groups.map((g, i) => (
-        <div key={g.label ?? i}>
-          {g.label && (
-            <div className="mb-1 flex h-5 items-center px-2 text-xs font-medium text-muted rail:mb-0 rail:h-2 rail:px-0">
-              <span className="rail:sr-only">{g.label}</span>
-              <span aria-hidden className="hidden h-px w-full bg-line-soft rail:block" />
-            </div>
-          )}
-          <ul className={cn("flex flex-col gap-0.5 md:gap-px", g.label && "ml-3 border-l border-tick pl-1.5 rail:ml-0 rail:border-l-0 rail:pl-0")}>
-            {g.items.map((item) => {
-              const Icon = ICONS[item.icon];
-              if (onOpen) {
+    <nav aria-label={label} className="flex flex-col gap-5 md:gap-3 short:gap-1.5">
+      {groups.map((g, i) => {
+        // A group holding the current page never folds away, whatever was chosen.
+        const shown = !fold || !g.label || fold.open.has(g.label) || g.items.some((item) => item.active);
+        const listId = g.label ? `nav-${g.label.toLowerCase().replace(/\W+/g, "-")}` : undefined;
+        return (
+          <div key={g.label ?? i}>
+            {g.label && (
+              <div className="mb-1 flex h-5 items-center px-2 text-xs font-medium text-muted rail:mb-0 rail:h-2 rail:px-0 short:mb-0.5">
+                {fold ? (
+                  <>
+                    {/* Plain text on a tall window, where nothing folds; the button takes its place on a short one. */}
+                    <span className="short:hidden rail:sr-only">{g.label}</span>
+                    <button
+                      type="button"
+                      onClick={() => fold.toggle(g.label!)}
+                      aria-expanded={shown}
+                      aria-controls={listId}
+                      className={cn("-mx-1 hidden h-5 flex-1 cursor-pointer items-center justify-between rounded-sm px-1 text-left hover:text-fg short:flex rail:hidden", focusRing)}
+                    >
+                      {g.label}
+                      <ChevronDown aria-hidden className={cn("size-3.5 transition-transform duration-[120ms] ease-instrument", !shown && "-rotate-90")} strokeWidth={1.5} />
+                    </button>
+                  </>
+                ) : (
+                  <span className="rail:sr-only">{g.label}</span>
+                )}
+                <span aria-hidden className="hidden h-px w-full bg-line-soft rail:block" />
+              </div>
+            )}
+            <ul id={listId} className={cn("flex flex-col gap-0.5 md:gap-px", g.label && "ml-3 border-l border-tick pl-1.5 rail:ml-0 rail:border-l-0 rail:pl-0", !shown && "short:hidden rail:flex")}>
+              {g.items.map((item) => {
+                const Icon = ICONS[item.icon];
+                if (onOpen) {
+                  return (
+                    <li key={item.label}>
+                      <button type="button" onClick={() => onOpen(item)} title={rowTitle(item)} aria-current={item.active ? "page" : undefined} className={cn(rowClass, "w-full cursor-pointer text-left", item.active ? current : idle)}>
+                        <RowMark active={item.active} />
+                        <Icon aria-hidden className={cn(railIcon, item.active && "text-accent")} strokeWidth={1.5} />
+                        <span className="min-w-0 truncate rail:sr-only">{item.label}</span>
+                        <PlanMark text={item.badge} />
+                      </button>
+                    </li>
+                  );
+                }
                 return (
                   <li key={item.label}>
-                    <button type="button" onClick={() => onOpen(item)} title={rowTitle(item)} aria-current={item.active ? "page" : undefined} className={cn(rowClass, "w-full cursor-pointer text-left", item.active ? current : idle)}>
+                    {/* prefetch off: opening /projects/<id> switches the project cookie, so a prefetch must never reach it. */}
+                    <Link href={item.href} prefetch={false} title={rowTitle(item)} aria-current={item.active ? "page" : undefined} className={cn(rowClass, item.active ? current : idle)}>
                       <RowMark active={item.active} />
                       <Icon aria-hidden className={cn(railIcon, item.active && "text-accent")} strokeWidth={1.5} />
                       <span className="min-w-0 truncate rail:sr-only">{item.label}</span>
                       <PlanMark text={item.badge} />
-                    </button>
+                    </Link>
                   </li>
                 );
-              }
-              return (
-                <li key={item.label}>
-                  {/* prefetch off: opening /projects/<id> switches the project cookie, so a prefetch must never reach it. */}
-                  <Link href={item.href} prefetch={false} title={rowTitle(item)} aria-current={item.active ? "page" : undefined} className={cn(rowClass, item.active ? current : idle)}>
-                    <RowMark active={item.active} />
-                    <Icon aria-hidden className={cn(railIcon, item.active && "text-accent")} strokeWidth={1.5} />
-                    <span className="min-w-0 truncate rail:sr-only">{item.label}</span>
-                    <PlanMark text={item.badge} />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+              })}
+            </ul>
+          </div>
+        );
+      })}
     </nav>
   );
 }

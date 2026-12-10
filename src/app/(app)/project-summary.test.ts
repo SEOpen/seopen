@@ -640,7 +640,7 @@ describe("a source whose newest check failed", () => {
 });
 
 describe("an Analytics source whose data stopped arriving", () => {
-  const stopped = stoppedData({ at: new Date("2026-11-06T12:00:00Z"), timeZone: "UTC", since: "2026-10-01", reason: "SEOpen asked GA4 for every day through Nov 6, and the newest day with organic sessions is Oct 1.", next: { label: "View", href: "/ga4" } });
+  const stopped = stoppedData({ at: new Date("2026-11-06T12:00:00Z"), timeZone: "UTC", since: "2026-10-01", reason: "SEOpen asked GA4 for every day through Nov 6, and the newest day with organic sessions is Oct 1.", next: { label: "View", href: "/analytics" } });
   // One client site's shape: 0 sessions, then 3, over a window that ended five weeks ago.
   const quiet = { ...ga4.fixtures.full, end: "2026-10-01", current: { ...ga4.fixtures.full.current, sessions: 3 }, previous: { ...ga4.fixtures.full.previous!, sessions: 0 } };
   const list = results({ ga4: quiet }).map((r): ModuleResult => (r.module.id === "ga4" ? { ...r, lastRunFailed: stopped } : r));

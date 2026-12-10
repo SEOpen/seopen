@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
 import { PlanFeature } from "@/components/ui/plan-feature";
 import { SpendConfirm } from "@/components/ui/spend-confirm";
+import { moduleTabs } from "@/components/shell/nav-model";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { creditsFor, isFree } from "@/lib/billing/gates";
 import { spendState } from "@/lib/billing/spend";
@@ -59,14 +60,8 @@ export async function onFreePlan(): Promise<boolean> {
   return isFree((await spendState(workspaceId)).workspace);
 }
 
-const TABS = [
-  { href: "/backlinks", label: "Overview" },
-  { href: "/backlinks/referring-domains", label: "Referring domains" },
-  { href: "/backlinks/links", label: "Links" },
-  { href: "/backlinks/anchors", label: "Anchors" },
-  { href: "/backlinks/gap", label: "Gap" },
-  { href: "/backlinks/toxic", label: "Link review" },
-];
+/** The tab row, from the sidebar's table (src/components/shell/nav-model.ts). */
+const TABS = moduleTabs("/backlinks");
 
 /**
  * Page header, domain search box and tabs shared by every backlinks page. Look up only sets the domain; it

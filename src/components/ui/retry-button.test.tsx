@@ -47,7 +47,7 @@ describe("RetryButton", () => {
   });
 
   it("re-renders any other address", () => {
-    at("https://app.test/gsc/sitemaps?period=28d");
+    at("https://app.test/indexing/sitemaps?period=28d");
     button().onClick();
     expect(router.refresh).toHaveBeenCalledOnce();
     expect(router.replace).not.toHaveBeenCalled();

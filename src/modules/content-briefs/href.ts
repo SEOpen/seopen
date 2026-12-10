@@ -9,7 +9,7 @@ export function newBriefHref(keyword: string, opts: { pageType?: PageType; from?
   const qs = new URLSearchParams({ q: keyword.trim() });
   if (opts.pageType) qs.set("type", opts.pageType);
   if (opts.from) qs.set("from", opts.from);
-  return `/keywords/briefs/new?${qs.toString()}`;
+  return `/content/briefs/new?${qs.toString()}`;
 }
 
 /** The keywords merged into the page, one per line or comma. */

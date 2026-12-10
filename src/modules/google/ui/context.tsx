@@ -47,10 +47,15 @@ export async function gscContext(sp: SP, title = "Search Console"): Promise<GscC
   return { ready: true, project, connection, choice, periods: periodsFor(choice, data), data };
 }
 
-/** Like gscContext, for pages that need a connected, mapped project but no synced data. */
+/**
+ * Like gscContext, for pages that need a connected, mapped project but no synced data. `tabs` is the
+ * page's own tab row, kept above the connect and mapping cards so a sibling page that needs no
+ * Google account (IndexNow) stays in reach.
+ */
 export async function gscPropertyContext(
   sp: SP,
   title = "Search Console",
+  tabs: ReactNode = null,
 ): Promise<{ ready: false; view: ReactNode } | { ready: true; project: Project & { gscProperty: string }; connection: Connection; header: ReactNode }> {
   const project = await getCurrentProject();
   if (!project) return { ready: false, view: <NoProject /> };
@@ -63,6 +68,7 @@ export async function gscPropertyContext(
       view: (
         <>
           {header}
+          {tabs}
           <div className="flex flex-col gap-6">
             <ConnectionPanel connection={connection} sp={sp} />
             {project.gscProperty && <SyncStatus project={project} />}
@@ -77,6 +83,7 @@ export async function gscPropertyContext(
       view: (
         <>
           {header}
+          {tabs}
           <div className="flex flex-col gap-6">
             <ConnectionPanel connection={connection} sp={sp} />
             <PropertyMapping currentProjectId={project.id} />

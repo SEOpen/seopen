@@ -4,6 +4,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
+import { moduleTabs } from "@/components/shell/nav-model";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { isInternal } from "@/lib/billing/gates";
 import { syncErrorDetail } from "@/lib/dataforseo/failure-copy";
@@ -29,16 +30,8 @@ import { getPosthogConnection } from "@/modules/posthog/ui/panel";
 import { daysBetween } from "../windowing";
 import { STATUS_WORDS, syncMessage, syncThrough } from "./sync-row";
 
-export const GSC_TABS = [
-  { href: "/gsc", label: "Performance" },
-  { href: "/gsc/queries", label: "Queries" },
-  { href: "/gsc/pages", label: "Pages" },
-  { href: "/gsc/opportunities", label: "Opportunities" },
-  { href: "/gsc/countries-devices", label: "Countries & devices" },
-  { href: "/gsc/indexing", label: "Indexing" },
-  { href: "/gsc/inspect", label: "URL inspection" },
-  { href: "/gsc/sitemaps", label: "Sitemaps" },
-];
+/** Search Console's tab row, from the sidebar's table (src/components/shell/nav-model.ts). */
+export const GSC_TABS = moduleTabs("/gsc");
 
 export function GscTabs() {
   return <ModuleTabs tabs={GSC_TABS} />;
@@ -199,11 +192,11 @@ export async function SyncStatus({ project }: { project: Project }) {
   const rows = [
     { label: "Search Console", property: project.gscProperty, s: gsc, on: googleOn, reconnect: reconnectGoogle, stop: stopUsingGoogle.bind(null, project.id, "gsc") },
     project.umamiSite
-      ? { label: "Umami", property: umamiName ?? `Website ${project.umamiSite}`, s: analytics, on: analyticsOn, reconnect: { href: "/ga4#umami", label: "Reconnect Umami" }, stop: setUmamiSite.bind(null, project.id), field: "umamiSite" }
+      ? { label: "Umami", property: umamiName ?? `Website ${project.umamiSite}`, s: analytics, on: analyticsOn, reconnect: { href: "/analytics#umami", label: "Reconnect Umami" }, stop: setUmamiSite.bind(null, project.id), field: "umamiSite" }
       : project.plausibleSite
-      ? { label: "Plausible", property: project.plausibleSite, s: analytics, on: analyticsOn, reconnect: { href: "/ga4#plausible", label: "Reconnect Plausible" }, stop: setPlausibleSite.bind(null, project.id), field: "plausibleSite" }
+      ? { label: "Plausible", property: project.plausibleSite, s: analytics, on: analyticsOn, reconnect: { href: "/analytics#plausible", label: "Reconnect Plausible" }, stop: setPlausibleSite.bind(null, project.id), field: "plausibleSite" }
       : project.posthogProject
-      ? { label: "PostHog", property: `Project ${project.posthogProject}`, s: analytics, on: analyticsOn, reconnect: { href: "/ga4#posthog", label: "Reconnect PostHog" }, stop: setPosthogProject.bind(null, project.id), field: "posthogProject" }
+      ? { label: "PostHog", property: `Project ${project.posthogProject}`, s: analytics, on: analyticsOn, reconnect: { href: "/analytics#posthog", label: "Reconnect PostHog" }, stop: setPosthogProject.bind(null, project.id), field: "posthogProject" }
       : { label: "GA4", property: project.ga4Property, s: analytics, on: analyticsOn, reconnect: reconnectGoogle, stop: stopUsingGoogle.bind(null, project.id, "ga4") },
   ];
   return (

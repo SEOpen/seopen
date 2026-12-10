@@ -33,7 +33,7 @@ import { columnsWithData, filterHref, type NewLostPoint } from "./logic";
 const reading = (date: string, over: Partial<LinkReading> = {}): LinkReading => ({ date, backlinks: 1000, referringDomains: 100, rank: 200, spamScore: 10, ...over });
 
 const OCT = reading("2026-10-28");
-const REVIEW = "/backlinks/toxic?q=example.com";
+const REVIEW = "/backlinks/review?q=example.com";
 const valueOf = (f: ReturnType<typeof overviewFigures>[number]) => (f.state === "value" ? f : null);
 
 describe("overviewSentence", () => {
@@ -302,12 +302,12 @@ describe("referring domains", () => {
   });
 
   it("gives four figures, with the spam count pointing at the review", () => {
-    const [total, recent, followed, spam] = domainsFigures("live", 900, [row({ firstSeen: "2026-10-30" }), row({ nofollow: true, spamScore: 60 })], "/backlinks/toxic?q=a.com", NOW);
+    const [total, recent, followed, spam] = domainsFigures("live", 900, [row({ firstSeen: "2026-10-30" }), row({ nofollow: true, spamScore: 60 })], "/backlinks/review?q=a.com", NOW);
     expect(total).toMatchObject({ label: "Referring domains", value: "900", caption: "link here now by the link index's domain list, which counts apart from its summary on Overview" });
-    expect(domainsFigures("lost", 900, [], "/backlinks/toxic?q=a.com", NOW)[0]).toMatchObject({ label: "Lost domains" });
+    expect(domainsFigures("lost", 900, [], "/backlinks/review?q=a.com", NOW)[0]).toMatchObject({ label: "Lost domains" });
     expect(recent).toMatchObject({ label: "New in 30 days", value: "1", caption: "in the 2 shown" });
     expect(followed).toMatchObject({ value: "1 of 2" });
-    expect(spam).toMatchObject({ value: "1", href: "/backlinks/toxic?q=a.com" });
+    expect(spam).toMatchObject({ value: "1", href: "/backlinks/review?q=a.com" });
   });
 });
 

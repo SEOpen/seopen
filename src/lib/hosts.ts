@@ -22,8 +22,8 @@ export function splitHosts(): Hosts | null {
  * so a new marketing page needs no registration here. hosts.test.ts checks this list against the folders.
  */
 export const APP_PREFIXES = [
-  "/admin", "/agents", "/ai", "/audit", "/backlinks", "/billing", "/dev", "/domains", "/fixes", "/ga4", "/gsc",
-  "/keywords", "/local", "/projects", "/rank", "/settings",
+  "/admin", "/agents", "/ai", "/analytics", "/audit", "/backlinks", "/billing", "/competitors", "/content", "/dev", "/domains", "/fixes", "/gsc",
+  "/indexing", "/keywords", "/local", "/projects", "/rank", "/settings",
   "/connect", "/forgot-password", "/ingest", "/login", "/reset-password", "/set-password", "/sign-in", "/sign-up", "/verify-email",
   "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource",
   "/api/auth", "/api/billing", "/api/cron", "/api/email", "/api/google", "/api/mcp", "/api/posthog", "/api/projects", "/api/webhooks",

@@ -40,7 +40,7 @@ export default async function PagesPage({ searchParams }: PageProps<"/gsc/pages"
             { key: "position", label: "Position", format: "position" },
             ...(cmp ? [{ key: "positionDelta", label: "Position change", format: "position-change" as const }] : []),
             { key: "key", label: "URL", format: "url" },
-            { key: "refresh", label: "Refresh", format: "link", href: "/fixes/refresh?url={key}" },
+            { key: "refresh", label: "Refresh", format: "link", href: "/content/refresh?url={key}" },
           ]}
           rows={rows.map((r) => ({ ...r, refresh: "Refresh this page" })) as unknown as Record<string, unknown>[]}
         />

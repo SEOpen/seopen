@@ -52,7 +52,7 @@ export async function disconnectPosthog() {
   await requireSession();
   const { workspaceId } = await workspaceScope();
   const res = await disconnectPosthogAccount(workspaceId);
-  if (!res.ok) redirect("/ga4?posthog_error=disconnect_failed");
+  if (!res.ok) redirect("/analytics?posthog_error=disconnect_failed");
   forgetPosthogProjects(workspaceId);
   refresh();
 }

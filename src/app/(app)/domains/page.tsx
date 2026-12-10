@@ -25,7 +25,7 @@ import { loadOnce, pendingCost, settle } from "@/modules/keywords/dfs";
 import { INTENT_SHORT, intentTone } from "@/modules/keywords/format";
 import { href } from "@/modules/keywords/market";
 
-export const metadata = { title: "Domain analysis" };
+export const metadata = { title: "Domain research" };
 
 function specs(c: DomainContext) {
   return {
@@ -58,12 +58,12 @@ export default async function DomainsPage({ searchParams }: PageProps<"/domains"
   // With a domain in hand, the page leads on its report or its Run, so looking up another one is secondary.
   const form = <ResearchForm action="/domains" q={c.q || c.invalid || ""} placeholder="Domain, e.g. example.com" locationCode={c.m.locationCode} costUsd={left} freshUsd={fullCost} ceiling hidden={{ quoted }} quiet={!!s} refused={c.refused} />;
   const saved = "You pay per row returned, so a lookup can cost less than this, never more. The numbers, top keywords, pages and competitors stay saved for 7 days, so reopening them is free. The 2-year history costs 10 times the normal rate, and stays saved for up to 30 days: it updates when a new month starts.";
-  const note = <CountryDataNote project={c.project} locationCode={c.m.locationCode} what="Domain analysis measures" />;
+  const note = <CountryDataNote project={c.project} locationCode={c.m.locationCode} what="Domain research measures" />;
 
   return (
     <>
       <PageHeader
-        title="Domain analysis"
+        title="Domain research"
         description={
           s ? (
             <DomainSource text={`Estimated Google rankings and traffic for ${c.q} in ${location}.`} loads={() => [loadOnce<RankOverviewResult>(s.overview, opts(c))]} />

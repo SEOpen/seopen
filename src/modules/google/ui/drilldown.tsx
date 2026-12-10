@@ -64,7 +64,7 @@ export async function Drilldown({ kind, sp }: { kind: "query" | "page"; sp: SP }
                   <ExternalLink aria-hidden className="size-3" strokeWidth={1.5} />
                 </a>
                 {" · "}
-                <Link href={`/fixes/refresh?url=${encodeURIComponent(value)}`} className="text-accent underline-offset-3 hover:underline">
+                <Link href={`/content/refresh?url=${encodeURIComponent(value)}`} className="text-accent underline-offset-3 hover:underline">
                   Refresh this page
                 </Link>
               </>

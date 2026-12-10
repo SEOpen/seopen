@@ -239,7 +239,7 @@ describe.skipIf(!ready)("workspace isolation", () => {
 
   describe("API routes", () => {
     it("serves the disavow file only for the current workspace's project", async () => {
-      const { GET } = await import("@/app/(app)/backlinks/toxic/disavow/route");
+      const { GET } = await import("@/app/(app)/backlinks/review/disavow/route");
       as(B);
       expect((await GET(new Request(`http://local/backlinks/toxic/disavow?project=${A.project.id}`))).status).toBe(404);
       as(A);

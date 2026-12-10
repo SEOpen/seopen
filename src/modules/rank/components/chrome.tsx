@@ -3,6 +3,7 @@ import { Callout } from "@/components/ui/callout";
 import { CheckFailureCallout } from "@/components/ui/check-failure-callout";
 import { chartDay } from "@/components/ui/module-card";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
+import { moduleTabs } from "@/components/shell/nav-model";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { checkGate } from "@/lib/billing/check-gate";
 import { showsDollarCosts } from "@/lib/billing/gates";
@@ -19,16 +20,11 @@ import { maxCheckCost } from "../metrics";
 import { RANGES, type RankPlace, type TrackerState } from "../queries";
 import { CheckNowForm } from "./check-now";
 
-const TABS = [
-  { href: "/rank", label: "Overview" },
-  { href: "/rank/competitors", label: "Competitors" },
-  { href: "/rank/pages", label: "Pages" },
-  { href: "/rank/cannibalization", label: "Cannibalization" },
-  { href: "/rank/settings", label: "Settings" },
-];
+/** The tab row, from the sidebar's table (src/components/shell/nav-model.ts). */
+const TABS = moduleTabs("/rank");
 
-/** Pages and Cannibalization only mean something once a check has landed, so they stay out of the row until then. */
-const AFTER_RESULTS = new Set(["/rank/pages", "/rank/cannibalization"]);
+/** Pages and Competing pages only mean something once a check has landed, so they stay out of the row until then. */
+const AFTER_RESULTS = new Set(["/rank/pages", "/rank/competing-pages"]);
 
 export function RankTabs({ hasResults = true }: { hasResults?: boolean }) {
   return <ModuleTabs tabs={hasResults ? TABS : TABS.filter((t) => !AFTER_RESULTS.has(t.href))} />;

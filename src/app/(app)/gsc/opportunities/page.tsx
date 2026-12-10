@@ -126,7 +126,7 @@ export default async function OpportunitiesPage({ searchParams }: PageProps<"/gs
               { key: "topQuery", label: "Top search", format: "link", href: "/gsc/query?q={topQuery}" },
               { key: "topPosition", label: "Its position", format: "position" },
               ...(crawl ? [{ key: "hint", label: "What to change", format: "text" as const }] : []),
-              { key: "refresh", label: "Refresh", format: "link", href: "/fixes/refresh?url={page}" },
+              { key: "refresh", label: "Refresh", format: "link", href: "/content/refresh?url={page}" },
             ]}
             rows={closePages.map((p) => ({ page: p.page, path: closeLabel(p.page), score: Math.round(p.score), queries: p.queries, impressions: p.impressions, bestPosition: p.bestPosition, topQuery: p.topQuery.query, topPosition: p.topQuery.position, hint: hintFor(p.topQuery.query, p.page, bestPage.get(p.topQuery.query)), refresh: "Refresh this page" }))}
           />

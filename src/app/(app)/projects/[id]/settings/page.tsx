@@ -112,7 +112,7 @@ export default async function ProjectSettingsPage({ params }: PageProps<"/projec
             <CardBody>
               <dl className="grid gap-2 text-sm">
                 <Integration name="Search Console" connected={project.gscProperty ? propertyName(project.gscProperty) : null} connectHref={project.archived ? null : "/gsc"} reconnect={searchFailure.get(id)?.kind === "reconnect"} />
-                <Integration name="Analytics" connected={analytics} connectHref={project.archived ? null : "/ga4"} reconnect={analyticsFailure.get(id)?.kind === "reconnect"} />
+                <Integration name="Analytics" connected={analytics} connectHref={project.archived ? null : "/analytics"} reconnect={analyticsFailure.get(id)?.kind === "reconnect"} />
               </dl>
             </CardBody>
           </Card>

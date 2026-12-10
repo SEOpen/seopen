@@ -70,7 +70,7 @@ export default async function GapPage({ searchParams }: PageProps<"/domains/gap"
   return (
     <>
       <PageHeader
-        title="Domain analysis"
+        title="Domain research"
         description={
           canCompare ? (
             <>

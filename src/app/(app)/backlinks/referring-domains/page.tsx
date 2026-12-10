@@ -95,7 +95,7 @@ async function Domains({ target, status, workspaceId, projectId, run }: { target
     <>
       <BacklinksHeader description={`${lead(target)} ${freshnessOf([res.meta], timeZone)}`} target={target} />
       <Briefing sentence={domainsSentence(status, res.data.total, facts)}>
-        {domainsFigures(status, res.data.total, facts, `/backlinks/toxic?q=${encodeURIComponent(target)}`).map((f) => (
+        {domainsFigures(status, res.data.total, facts, `/backlinks/review?q=${encodeURIComponent(target)}`).map((f) => (
           <FigureView key={f.id} data={f} />
         ))}
       </Briefing>

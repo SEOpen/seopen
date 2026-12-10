@@ -6,7 +6,7 @@ A project's Analytics source is one of GA4, PostHog, Plausible or Umami (`docs/p
 
 ## Connecting
 
-One click. On `/ga4`, the PostHog card has **Connect PostHog US Cloud** and **EU Cloud**. The user approves SEOpen in PostHog, picks which projects it may see, and comes back to pick the PostHog project for the SEOpen project.
+One click. On `/analytics`, the PostHog card has **Connect PostHog US Cloud** and **EU Cloud**. The user approves SEOpen in PostHog, picks which projects it may see, and comes back to pick the PostHog project for the SEOpen project.
 
 - **Client:** PostHog's Client ID Metadata Document (CIMD) flow. The client_id is the URL of a JSON document SEOpen serves at `/api/posthog/client-metadata`, so there is nothing to register and no secret. The token endpoint auth method is `none`; PKCE (S256) protects the code.
 - **Regions:** `https://us.posthog.com` and `https://eu.posthog.com`, each with `/oauth/authorize/`, `/oauth/token/` and `/oauth/revoke/`. PostHog has no documented way to find a user's region, so the user picks it.
@@ -22,7 +22,7 @@ Routes: `/api/posthog/connect?region=us|eu` sets a 10-minute encrypted cookie (s
 
 HogQL through `POST /api/projects/:id/query/` (`src/modules/posthog/hogql.ts`): sessions from the `sessions` table where `$channel_type = 'Organic Search'`, grouped by day (`$start_timestamp`), `$entry_hostname` and `$entry_pathname`.
 
-- **Sessions** is the session count; **engaged sessions** is the count that didn't bounce (`$is_bounce`). Key events and revenue are 0, and the PostHog view of `/ga4` hides those columns.
+- **Sessions** is the session count; **engaged sessions** is the count that didn't bounce (`$is_bounce`). Key events and revenue are 0, and the PostHog view of `/analytics` hides those columns.
 - Dates are validated as `YYYY-MM-DD` before they go into the query.
 - PostHog caps a result at 50,000 rows. When a range hits the cap, SEOpen halves it and queries each half.
 - Limits: 240 queries a minute, 10 s each. A 429 pauses the sync 15 minutes (an hour after 3 in a row).

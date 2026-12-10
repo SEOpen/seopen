@@ -1,3 +1,4 @@
+import { moduleTabs } from "@/components/shell/nav-model";
 import { LOCATIONS } from "@/lib/dataforseo/locations";
 import type { Project } from "@/lib/projects";
 import { MAX_KEYWORD_LENGTH, type Market } from "./requests";
@@ -33,10 +34,5 @@ export function href(path: string, params: Record<string, string | number | unde
 /** Sub-navigation for /keywords. Hrefs carry q and loc but never run=1, so switching tabs never spends. */
 export function keywordTabs(q: string, loc: number, city?: number) {
   const p = { q, loc, city };
-  return [
-    { href: href("/keywords", p), label: "Overview" },
-    { href: href("/keywords/ideas", p), label: "Ideas" },
-    { href: href("/keywords/lists", p), label: "Saved lists" },
-    { href: "/keywords/briefs", label: "Briefs" },
-  ];
+  return moduleTabs("/keywords").map((t) => ({ href: href(t.href, p), label: t.label }));
 }

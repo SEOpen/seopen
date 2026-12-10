@@ -21,6 +21,17 @@
 }
 
 /*
+ * A short window with the full sidebar: under 900px tall, from md up. There the sidebar's groups fold
+ * so the column fits without scrolling (src/components/shell/nav-links.tsx). The phone drawer scrolls
+ * and the rail has no headings, so neither folds.
+ */
+@custom-variant short {
+  @media (min-width: 48rem) and (max-height: 899.98px) {
+    @slot;
+  }
+}
+
+/*
  * SEOpen design tokens, from the Harbor kit (brand/harbor/), with a less tan light ramp than the kit: ink on paper in light, slate in dark, blue for
  * "act here", green only for a number that moved the right way, and everything else neutral. Use these via
  * Tailwind (bg-surface, text-muted, border-line, text-accent...) rather than raw colours. Both the site and

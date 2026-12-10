@@ -27,13 +27,13 @@ describe("syncFailure", () => {
   });
 
   it("says an Analytics source that syncs but has had no data for weeks has stopped, and what usually causes it", () => {
-    const ga4 = reading({ provider: "Google", href: "/ga4", analytics: "GA4", checkedThrough: "2026-11-06", newestData: "2026-10-01" });
+    const ga4 = reading({ provider: "Google", href: "/analytics", analytics: "GA4", checkedThrough: "2026-11-06", newestData: "2026-10-01" });
     expect(syncFailure(ga4, "UTC")).toMatchObject({
       kind: "stopped",
       since: "Oct 1",
       day: "Nov 7",
       retry: false,
-      next: { label: "View", href: "/ga4" },
+      next: { label: "View", href: "/analytics" },
       reason: "SEOpen asked GA4 for every day through Nov 6, and the newest day with organic sessions is Oct 1. That usually means the GA4 tag came off the site, or this project reads the wrong GA4 property.",
     });
     expect(syncFailure({ ...ga4, provider: "PostHog", analytics: "PostHog" }, "UTC")?.reason).toContain("the PostHog snippet came off the site, or this project reads the wrong PostHog project.");
@@ -41,7 +41,7 @@ describe("syncFailure", () => {
   });
 
   it("leaves a few quiet days alone, Search Console alone, and a failing sync to its own failure", () => {
-    const ga4 = reading({ href: "/ga4", analytics: "GA4", checkedThrough: "2026-11-06", newestData: "2026-11-01" });
+    const ga4 = reading({ href: "/analytics", analytics: "GA4", checkedThrough: "2026-11-06", newestData: "2026-11-01" });
     expect(syncFailure(ga4, "UTC")).toBeNull();
     expect(syncFailure(reading({ checkedThrough: "2026-11-06", newestData: "2026-10-01" }), "UTC")).toBeNull();
     expect(syncFailure({ ...ga4, newestData: "2026-10-01", status: "error", message: "This sync didn't finish." }, "UTC")?.kind).toBe("failed");

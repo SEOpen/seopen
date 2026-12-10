@@ -151,7 +151,7 @@ function Pair({ children }: { children: ReactNode }) {
 async function Overview({ target, workspaceId, projectId, run }: Target & { run: boolean }) {
   const { refusal, workspace } = await spendState(workspaceId);
   const t = { target, workspaceId, projectId, refused: refusal?.message };
-  const reviewHref = `/backlinks/toxic?q=${encodeURIComponent(target)}`;
+  const reviewHref = `/backlinks/review?q=${encodeURIComponent(target)}`;
   let summary, newLost;
   try {
     [summary, newLost] = await Promise.all([getSummary(target, { workspaceId, projectId, run }), getNewLost(target, { workspaceId, projectId, run })]);

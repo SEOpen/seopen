@@ -6,7 +6,7 @@ A project's Analytics source is one of GA4, PostHog, Plausible or Umami. Plausib
 
 ## Connecting
 
-On `/ga4`, the Plausible card takes a pasted Stats API key, because Plausible has no OAuth for this. The customer creates the key in Plausible under Account settings, API Keys, New API Key, Stats API. Plausible shows it once. Then they pick the site from a list.
+On `/analytics`, the Plausible card takes a pasted Stats API key, because Plausible has no OAuth for this. The customer creates the key in Plausible under Account settings, API Keys, New API Key, Stats API. Plausible shows it once. Then they pick the site from a list.
 
 - **The plan.** Plausible makes the Stats API a Business plan feature. On a plan without it, or with a lapsed subscription, Plausible answers 402 and SEOpen says so plainly.
 - **Scope.** A key belongs to one Plausible team and reads the sites that team owns. It isn't per site. A key from the wrong team can't see the site, so the empty list says to make it in the team that owns the site.
@@ -44,7 +44,7 @@ The key never goes into analytics events (`module_activated` carries `module: "p
 
 `GET /api/v1/sites` reads `domain` and `timezone`, following `meta.after` (documented at https://plausible.io/docs/sites-api, and it works with a Stats API key). `GET /api/v1/sites/:site_id` reads one site's `timezone`.
 
-**What the numbers are.** Sessions are Plausible's `visits`. Engaged sessions are the visits that didn't bounce, worked out from a whole-percent `bounce_rate`, so a large page's figure can be slightly off. Key events and revenue are 0, and the Plausible view of `/ga4` hides those columns as it does for PostHog. Imported stats are left out (`include.imports` defaults to false).
+**What the numbers are.** Sessions are Plausible's `visits`. Engaged sessions are the visits that didn't bounce, worked out from a whole-percent `bounce_rate`, so a large page's figure can be slightly off. Key events and revenue are 0, and the Plausible view of `/analytics` hides those columns as it does for PostHog. Imported stats are left out (`include.imports` defaults to false).
 
 **What they count.** Plausible's Organic Search channel means the source is a known search site or the medium is organic (https://plausible.io/docs/top-referrers). So it covers engines beyond Google, and any link tagged with the medium organic, and it won't match Search Console's clicks. The Analytics page, the fix reports and MCP say this.
 
@@ -87,15 +87,15 @@ Only a workspace on the `internal` plan can connect Plausible. The gate is there
 The check is `plausibleOpen` in `src/modules/plausible/gate.ts`. For any other plan:
 
 - `connectPlausible` and `setPlausibleSite` return "Plausible isn't available on this workspace." before any call to Plausible or any write.
-- `/ga4` shows no Plausible card, connect form, site picker or reconnect notice, and its source-choice line says "GA4 or PostHog".
+- `/analytics` shows no Plausible card, connect form, site picker or reconnect notice, and its source-choice line says "GA4 or PostHog".
 
 `/docs` and `/settings` look the same to every workspace (`docs/conventions.md`), so their copy doesn't name Plausible for anyone while this holds. The one exception is the export card on `/settings`, which lists a workspace's own tables: `exportTablesFor` shows `plausible_accounts` to a workspace the gate has opened, or one holding Plausible data, and to nobody else. The same goes for the palette's Docs entries and the MCP tool descriptions, which every client reads.
 
-Sync, Admin, the fix report and MCP's results don't ask, because they only act on a project already mapped. Copy that only shows on a mapped project can name Plausible. `disconnectPlausible` doesn't ask either: deleting a key is always allowed. A workspace only holds a key or a mapping while its plan is `internal`, unless someone changes its plan by hand afterwards. It would keep syncing, with no card on `/ga4` to change that.
+Sync, Admin, the fix report and MCP's results don't ask, because they only act on a project already mapped. Copy that only shows on a mapped project can name Plausible. `disconnectPlausible` doesn't ask either: deleting a key is always allowed. A workspace only holds a key or a mapping while its plan is `internal`, unless someone changes its plan by hand afterwards. It would keep syncing, with no card on `/analytics` to change that.
 
 **To open Plausible to every plan:**
 
-1. Delete `gate.ts`, `gate.db.test.ts` and the checks in `actions.ts` and `/ga4`, including the "GA4 or PostHog" branch, and `showsPlausible` in `src/lib/workspace/export.ts`, so `/settings` goes back to `EXPORT_TABLES`.
+1. Delete `gate.ts`, `gate.db.test.ts` and the checks in `actions.ts` and `/analytics`, including the "GA4 or PostHog" branch, and `showsPlausible` in `src/lib/workspace/export.ts`, so `/settings` goes back to `EXPORT_TABLES`.
 2. Put back the copy below.
 3. Add Plausible to the in-app docs' Analytics page, and set `found("plausible")` in `nav-model.test.ts` to the docs page that names it.
 4. Once open, it's gated as PostHog is: only a locked project is refused, so the Free plan can use it. The Free plan's wording names Search Console, GA4 and PostHog; decide whether it should name Plausible too.

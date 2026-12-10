@@ -1,10 +1,10 @@
+import Link from "next/link";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
 import { ButtonLink } from "@/components/ui/button";
-import { DataTable } from "@/components/ui/data-table";
 import { Delta } from "@/components/ui/delta";
 import { EmptyState } from "@/components/ui/empty-state";
-import { FigureStrip, FigureView } from "@/components/ui/figure";
+import { FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
 import { PlanFeature } from "@/components/ui/plan-feature";
 import { Section } from "@/components/ui/section";
@@ -12,25 +12,22 @@ import { creditsFor, isFree, showsDollarCosts } from "@/lib/billing/gates";
 import { changeDelta } from "@/lib/brief";
 import { checkGate } from "@/lib/billing/check-gate";
 import { spendBlock, spendState } from "@/lib/billing/spend";
-import { CheckFailureCallout } from "@/components/ui/check-failure-callout";
-import { checkIsMainAction, failureAgain, failureLink, lastTry, pageFailure, type CheckFailure } from "@/lib/check-failure";
-import { formatDate, formatDateTimeZoned, formatNumber, formatPct, formatShortDate, formatUsd } from "@/lib/format";
+import { checkIsMainAction, pageFailure } from "@/lib/check-failure";
+import { formatDate, formatDateTimeZoned, formatNumber, formatPct } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
 import { mondayJobTime } from "@/lib/schedule";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
-import { aioCoverage, aioSource, aiFigures, aiSentence, platformCount, trendChart } from "@/modules/ai/brief";
+import { aiFigures, aiSentence, platformCount, trendChart } from "@/modules/ai/brief";
 import { AiTabs, Bar, RunStatus } from "@/modules/ai/components/chrome";
-import { GoogleAiTraffic } from "@/modules/ai/components/google-ai-traffic";
 import { RunButton } from "@/modules/ai/components/run-controls";
 import { VisibilityTrend } from "@/modules/ai/components/visibility-trend";
 import { setIncludeBranded } from "@/modules/ai/actions";
-import { activeRun, getAioSummary, getLlmMentions, getOverview, listPrompts, listRuns, mentionsFailure } from "@/modules/ai/data";
-import { aiFailure, aioFailure, aiRunLabel, mentionsCheckFailure } from "@/modules/ai/failure";
+import { activeRun, getOverview, listPrompts, listRuns } from "@/modules/ai/data";
+import { aiFailure, aiRunLabel } from "@/modules/ai/failure";
 import { withFailedPlatforms } from "@/modules/ai/metrics";
-import { LLM_MENTIONS_COST_USD, PLATFORM_KEYS, PLATFORMS, platformLabel } from "@/modules/ai/platforms";
+import { PLATFORM_KEYS, PLATFORMS, platformLabel } from "@/modules/ai/platforms";
 import { estimateRun } from "@/modules/ai/run";
-import { googleAiView } from "@/modules/google/google-ai";
 
 export const metadata = { title: "AI visibility" };
 
@@ -39,7 +36,7 @@ const ASSISTANTS = new Intl.ListFormat("en-US", { type: "conjunction" }).format(
 export default async function AiOverviewPage() {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
-  const [ws, gate, spend, researchBlock, timeZone, prompts, overview, aio, mentions, mentionsFailed, estimate, running, [newest], googleAi] = await Promise.all([
+  const [ws, gate, spend, researchBlock, timeZone, prompts, overview, estimate, running, [newest]] = await Promise.all([
     currentWorkspace(),
     checkGate(project.workspaceId),
     spendState(project.workspaceId),
@@ -47,18 +44,11 @@ export default async function AiOverviewPage() {
     currentTimeZone(),
     listPrompts(projectScope(project)),
     getOverview(project),
-    getAioSummary(projectScope(project)),
-    getLlmMentions(projectScope(project)),
-    mentionsFailure(projectScope(project)),
     estimateRun(project),
     activeRun(projectScope(project)),
     listRuns(projectScope(project), 1),
-    googleAiView(projectScope(project)),
   ]);
   const failure = !running && newest ? pageFailure(aiFailure({ status: newest.status, error: newest.error, createdAt: newest.startedAt }, timeZone), gate("ai", project.id)) : null;
-  // The weekly checks a run makes beside its answers can fail on their own, leaving older numbers below.
-  const aioFailed = !running && aio.failed ? pageFailure(aioFailure(aio.failed, timeZone), gate("ai", project.id)) : null;
-  const mentionsFailedCheck = !running && mentionsFailed ? pageFailure(mentionsCheckFailure(mentionsFailed, timeZone), gate("ai", project.id)) : null;
   // The plan policy says whether this workspace sees dollar estimates: every one on a copy without plans.
   const showCost = showsDollarCosts(ws);
   // Free asks no AI questions: with nothing tracked, the page says what Starter adds and offers no run.
@@ -78,7 +68,7 @@ export default async function AiOverviewPage() {
         description={
           // Free tracks no questions, so its page is about what it does see.
           onStarter
-            ? `How often Google's AI Overviews and AI Mode show ${project.name}, from Search Console.`
+            ? `How often ChatGPT, Perplexity, Gemini and Claude name ${project.name} when asked the questions your customers ask.`
             : `How often ${ASSISTANTS} name ${project.name} when asked your tracked questions. ${aiRunLabel(lastRunAt ? formatDateTimeZoned(lastRunAt, timeZone) : null, failure)}, asked weekly on ${days}.`
         }
         actions={
@@ -101,10 +91,16 @@ export default async function AiOverviewPage() {
       <RunStatus scope={projectScope(project)} canRun={prompts.some((p) => p.active)} answersAt={lastRunAt} />
 
       {onStarter ? (
-        // Free sees what it has first, Search Console's figures, then what Starter adds.
+        // Free asks no questions: what Starter adds, and where its own Google AI figures are.
         <>
-          <GoogleAiTraffic view={googleAi} />
           <PlanFeature module="ai" />
+          <p className="mt-6 text-sm text-secondary">
+            Every plan sees how often Google&apos;s AI Overviews and AI Mode show {project.name}, from Search Console, on{" "}
+            <Link href="/ai/google" className="text-accent underline-offset-3 hover:underline">
+              Google AI
+            </Link>
+            .
+          </p>
         </>
       ) : !prompts.length ? (
         <EmptyState
@@ -216,71 +212,17 @@ export default async function AiOverviewPage() {
         </>
       )}
 
-      {/* Search Console's own figures: they need no tracked prompts and cost nothing, so every plan sees them. */}
-      {!onStarter && <GoogleAiTraffic view={googleAi} />}
-
-      {prompts.length > 0 && (
-        <>
-          <Section title="Google AI Overviews" description={aioSource(project)}>
-            <WeeklyCheckFailed failure={aioFailed} from={aio.lastAt} timeZone={timeZone} />
-            {aio.checked ? (
-              <>
-                <FigureStrip label="Google AI Overviews">
-                  <FigureView small data={{ id: "present", state: "value", label: "Show an AI Overview", value: `${formatNumber(aio.present)} of ${formatNumber(aio.checked)}`, delta: null, caption: "keywords checked" }} />
-                  <FigureView small data={{ id: "cited", state: "value", label: "Cite you", value: formatNumber(aio.cited), delta: null, caption: "keywords where it links to you" }} />
-                  <FigureView small data={{ id: "named", state: "value", label: "Name you", value: formatNumber(aio.mentioned), delta: null, caption: "keywords where it mentions you" }} />
-                </FigureStrip>
-                <p className="mt-2 text-xs text-muted">
-                  Last checked {formatDate(aio.lastAt, timeZone)}. {aioCoverage(aio.checked, prompts.filter((p) => p.active && p.keyword).length)}
-                </p>
-              </>
-            ) : (
-              <p className="text-sm text-secondary">Not checked yet. Each run checks keywords once a week{showCost && " (≈ $0.0012 per keyword)"}.</p>
-            )}
-          </Section>
-
-          <Section
-            title="Mentions across AI answers"
-            description={`How often each domain turns up in a database of AI answers, beyond your tracked questions. AI volume is the search volume of the questions that mention it. Refreshed weekly with the run${showCost ? ` (≈ ${formatUsd(LLM_MENTIONS_COST_USD)})` : ""}.${mentions ? ` Fetched ${formatDate(mentions.fetchedAt, timeZone)}.` : ""}`}
-          >
-            <WeeklyCheckFailed failure={mentionsFailedCheck} from={mentions?.fetchedAt ?? null} timeZone={timeZone} />
-            {mentions ? (
-              <DataTable
-                filename="ai-mentions"
-                searchable={false}
-                columns={[
-                  { key: "brand", label: "Brand" },
-                  { key: "overview", label: "AI Overview", format: "number" },
-                  { key: "chatgpt", label: "ChatGPT", format: "number" },
-                  { key: "volume", label: "AI volume", format: "number" },
-                ]}
-                rows={[...new Set(mentions.rows.map((r) => r.domain))].map((domain) => {
-                  const g = mentions.rows.find((r) => r.domain === domain && r.platform === "google");
-                  const c = mentions.rows.find((r) => r.domain === domain && r.platform === "chat_gpt");
-                  return { brand: g?.own || c?.own ? `${domain} (you)` : domain, overview: g?.mentions, chatgpt: c?.mentions, volume: (g?.aiSearchVolume ?? 0) + (c?.aiSearchVolume ?? 0) };
-                })}
-              />
-            ) : (
-              <p className="text-sm text-secondary">Fetched with the next run.</p>
-            )}
-          </Section>
-        </>
+      {/* Google's own AI search figures have their page: Search Console's, the weekly AI Overview check and the mentions table. */}
+      {!onStarter && (
+        <p className="mt-8 text-sm text-secondary">
+          How often Google&apos;s AI Overviews and AI Mode show {project.name} is on{" "}
+          <Link href="/ai/google" className="text-accent underline-offset-3 hover:underline">
+            Google AI
+          </Link>
+          .
+        </p>
       )}
     </>
-  );
-}
-
-/** A weekly check the newest run made that couldn't run: when, why, and that the numbers below are from before it. */
-function WeeklyCheckFailed({ failure, from, timeZone }: { failure: CheckFailure | null; from: Date | null; timeZone: string }) {
-  if (!failure?.at) return null;
-  return (
-    <CheckFailureCallout
-      title={`${lastTry(failure)} (${formatDateTimeZoned(failure.at, timeZone)})`}
-      reason={failure.reason}
-      from={from && `These are the ${formatShortDate(from, timeZone)} numbers.`}
-      again={failureAgain(failure, null)}
-      link={failureLink(failure)}
-    />
   );
 }
 

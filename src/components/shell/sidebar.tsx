@@ -3,15 +3,15 @@
 import { BookOpen, ChartNoAxesColumn, ChevronUp, CircleUser, CreditCard, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Shield, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { use, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ThemeToggle } from "@/components/brand/theme-toggle";
 import { LogoMark, Wordmark } from "@/components/brand/wordmark";
 import { projectIdFromPath } from "@/lib/project-cookie";
 import type { ShellData } from "@/lib/shell";
-import { isSidebarRail, setSidebarRail, subscribeSidebar } from "@/lib/sidebar";
+import { isSidebarRail, navOpenSnapshot, parseNavOpen, setNavOpen, setSidebarRail, subscribeNavOpen, subscribeSidebar } from "@/lib/sidebar";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./command-palette";
-import { focusRing, idle, NavLinks, railIcon, RowMark, rowClass } from "./nav-links";
+import { focusRing, idle, NavLinks, railIcon, RowMark, rowClass, type NavFold } from "./nav-links";
 import { adminNav, adminPalette, appNav, appPalette, resolveCurrentId, type NavGroup, type PaletteGroup } from "./nav-model";
 import { ProjectSelect } from "./project-select";
 import { setShownProject } from "./shown-project";
@@ -46,12 +46,25 @@ function CollapseButton() {
   );
 }
 
+/** Which groups are open on a short window: this browser's saved choice, none on the server and the first paint. */
+function useNavFold(): NavFold {
+  const raw = useSyncExternalStore(subscribeNavOpen, navOpenSnapshot, () => "[]");
+  const open = useMemo(() => new Set(parseNavOpen(raw)), [raw]);
+  const toggle = useCallback((label: string) => {
+    const next = new Set(parseNavOpen(navOpenSnapshot()));
+    if (!next.delete(label)) next.add(label);
+    setNavOpen([...next]);
+  }, []);
+  return { open, toggle };
+}
+
 /**
  * The frame both the app and Admin use: a sticky column from md (232px, or a 56px rail), a slim bar
  * and a drawer below it. Only the nav list scrolls, so the switcher and the account stay in reach,
  * and popovers aren't clipped because neither of those sits in the scroller.
  */
-function SidebarFrame({ pathname, home, top, groups, footer, palette, mobileLabel }: { pathname: string; home: string; top?: ReactNode; groups: NavGroup[]; footer: ReactNode; palette: PaletteGroup[]; mobileLabel?: ReactNode }) {
+function SidebarFrame({ pathname, home, top, groups, footer, palette, mobileLabel, folds }: { pathname: string; home: string; top?: ReactNode; groups: NavGroup[]; footer: ReactNode; palette: PaletteGroup[]; mobileLabel?: ReactNode; /** The groups fold on a short window (the app's sidebar; Admin has no groups). */ folds?: boolean }) {
+  const fold = useNavFold();
   // Open only while the path it was opened on is current, so any navigation closes it without an effect.
   const [drawerOn, setDrawerOn] = useState<string | null>(null);
   const drawerOpen = drawerOn === pathname;
@@ -128,7 +141,7 @@ function SidebarFrame({ pathname, home, top, groups, footer, palette, mobileLabe
           <SearchButton onClick={openPalette} />
         </div>
         <div ref={navScroller} className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 [scrollbar-width:thin] rail:px-2 rail:[scrollbar-width:none]">
-          <NavLinks groups={groups} />
+          <NavLinks groups={groups} fold={folds ? fold : undefined} />
         </div>
         <div className="flex flex-col gap-0.5 border-t border-line px-3 py-1.5 rail:px-2">{footer}</div>
       </aside>
@@ -265,6 +278,7 @@ export function AppSidebar({ shell, meter }: { shell: Promise<ShellData>; meter:
       groups={groups}
       palette={appPalette({ projects: data.projects, owner: data.owner, currentId })}
       mobileLabel={current?.name}
+      folds
       top={
         ids.length ? (
           <ProjectSelect projects={data.projects} currentId={currentId} archived={data.archived} onSwitched={(id) => setKnown(String(id))} />
@@ -311,6 +325,7 @@ export function AppSidebarFallback() {
       home="/"
       groups={appNav({ count: null, currentId: null, pathname: "" })}
       palette={appPalette({ projects: [], owner: false })}
+      folds
       top={<div className="h-9 rounded-md bg-surface-2" />}
       footer={<DocsLink />}
     />

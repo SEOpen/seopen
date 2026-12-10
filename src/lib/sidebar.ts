@@ -26,6 +26,51 @@ export function setSidebarRail(rail: boolean) {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/**
+ * The groups someone opened on a short window, remembered in this browser as a JSON list of their
+ * labels. The group holding the current page shows either way. Read through useSyncExternalStore, so
+ * the server and the first paint both see none and the saved choice follows without an effect.
+ */
+export const NAV_OPEN_KEY = "seopen_nav_open";
+const NAV_OPEN_EVENT = "seopen-nav-open";
+
+/** The saved list as stored: a string, so two reads of an unchanged choice are the same value. */
+export function navOpenSnapshot(): string {
+  try {
+    return localStorage.getItem(NAV_OPEN_KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+/** The labels in a saved list; anything unreadable is no choice. Pure. */
+export function parseNavOpen(raw: string): string[] {
+  try {
+    const saved: unknown = JSON.parse(raw);
+    return Array.isArray(saved) ? saved.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setNavOpen(open: readonly string[]) {
+  try {
+    localStorage.setItem(NAV_OPEN_KEY, JSON.stringify(open));
+  } catch {
+    // Private windows can refuse storage, and then a group folds again on the next render.
+  }
+  window.dispatchEvent(new Event(NAV_OPEN_EVENT));
+}
+
+export function subscribeNavOpen(onChange: () => void) {
+  window.addEventListener(NAV_OPEN_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(NAV_OPEN_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
 export function subscribeSidebar(onChange: () => void) {
   const narrow = matchMedia(NARROW);
   window.addEventListener(EVENT, onChange);

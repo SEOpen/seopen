@@ -18,12 +18,17 @@ export type NavIconKey =
   | "rank"
   | "audit"
   | "fixes"
+  | "indexing"
   | "gsc"
   | "ga4"
   | "ai"
+  | "googleAi"
   | "mcp"
   | "local"
   | "backlinks"
+  | "competitors"
+  | "briefs"
+  | "refresh"
   | "settings"
   | "alerts"
   | "keywords"
@@ -69,48 +74,210 @@ export function resolveCurrentId(ids: readonly number[], candidates: { path: str
   return live(candidates.path) ?? live(candidates.known) ?? live(candidates.server) ?? ids[0] ?? null;
 }
 
+export interface NavTab {
+  href: string;
+  label: string;
+}
+
+interface NavModule {
+  href: string;
+  label: string;
+  icon: NavIconKey;
+  /** Works without a project, so it's all that shows before the first one exists. */
+  noProject?: true;
+  /** The plan module the row's lock asks about (`rules.planIncludes`). None: the row is never locked. */
+  module?: string;
+  /** The page has a part every plan gets, so its row never carries the plan's lock. */
+  partOnEveryPlan?: true;
+  /**
+   * The row's pages, as the tab row on them shows them, first tab first. The module's own code reads
+   * this list for its tabs (`moduleTabs`), so the sidebar, the tabs and Cmd+K can't disagree.
+   */
+  tabs?: readonly NavTab[];
+}
+
 /**
- * The modules by what they're about. Within a group your own data comes first and research last.
- * `noProject` works without one, so it's all that shows before the first project exists.
- * A module's own pages stay as tabs on the page, because some of them need the domain or keyword it's looking at.
- * `partOnEveryPlan` marks a module whose page has a part every plan gets, so its row never carries the
- * plan's lock: the page shows that part and says what the rest needs.
+ * The modules by the question they answer. One table: the sidebar lists the rows, each module's
+ * tab row is its `tabs`, and Cmd+K offers both. A module's own pages stay as tabs on the page,
+ * because some of them need the domain or keyword it's looking at.
  */
-const GROUPS: { label: string; modules: { href: string; label: string; icon: NavIconKey; noProject?: boolean; module?: string; partOnEveryPlan?: true }[] }[] = [
+const GROUPS: readonly { label: string; modules: readonly NavModule[] }[] = [
   {
-    label: "Domain",
+    label: "Site health",
     modules: [
-      { href: "/audit", label: "Site audit", icon: "audit", module: "audit" },
+      {
+        href: "/audit",
+        label: "Site audit",
+        icon: "audit",
+        module: "audit",
+        tabs: [
+          { href: "/audit", label: "Overview" },
+          { href: "/audit/issues", label: "Issues" },
+          { href: "/audit/pages", label: "Pages" },
+          { href: "/audit/compare", label: "Compare crawls" },
+        ],
+      },
       { href: "/fixes", label: "Fixes", icon: "fixes", module: "fixes" },
-      { href: "/backlinks", label: "Backlinks", icon: "backlinks", module: "backlinks" },
-      { href: "/domains", label: "Domain analysis", icon: "domains", noProject: true, module: "domains" },
+      {
+        href: "/indexing",
+        label: "Indexing",
+        icon: "indexing",
+        // Read from Search Console, so it is on whatever plan Search Console is.
+        module: "google",
+        tabs: [
+          { href: "/indexing", label: "Not indexed" },
+          { href: "/indexing/inspect", label: "URL inspection" },
+          { href: "/indexing/sitemaps", label: "Sitemaps" },
+          // Last: it is the one that isn't about Google.
+          { href: "/indexing/indexnow", label: "IndexNow" },
+        ],
+      },
     ],
   },
   {
-    label: "SEO",
+    label: "Rankings",
     modules: [
-      { href: "/rank", label: "Rankings", icon: "rank", module: "rank" },
-      { href: "/gsc", label: "Search Console", icon: "gsc", module: "google" },
-      { href: "/ga4", label: "Analytics", icon: "ga4", module: "ga4" },
-      { href: "/keywords", label: "Keyword research", icon: "keywords", noProject: true, module: "keywords" },
+      {
+        href: "/rank",
+        label: "Rankings",
+        icon: "rank",
+        module: "rank",
+        tabs: [
+          { href: "/rank", label: "Keywords" },
+          { href: "/rank/competitors", label: "Against competitors" },
+          { href: "/rank/pages", label: "Pages" },
+          { href: "/rank/competing-pages", label: "Competing pages" },
+          { href: "/rank/settings", label: "Settings" },
+        ],
+      },
+      {
+        href: "/keywords",
+        label: "Keyword research",
+        icon: "keywords",
+        noProject: true,
+        module: "keywords",
+        tabs: [
+          { href: "/keywords", label: "Lookup" },
+          { href: "/keywords/ideas", label: "Ideas" },
+          { href: "/keywords/lists", label: "Saved lists" },
+        ],
+      },
+      { href: "/local", label: "Local SEO", icon: "local", module: "local" },
     ],
   },
-  { label: "Local", modules: [{ href: "/local", label: "Local SEO", icon: "local", module: "local" }] },
+  {
+    label: "Search performance",
+    modules: [
+      {
+        href: "/gsc",
+        label: "Search Console",
+        icon: "gsc",
+        module: "google",
+        tabs: [
+          { href: "/gsc", label: "Performance" },
+          { href: "/gsc/queries", label: "Queries" },
+          { href: "/gsc/pages", label: "Pages" },
+          { href: "/gsc/opportunities", label: "Opportunities" },
+          { href: "/gsc/countries-devices", label: "Countries & devices" },
+        ],
+      },
+      { href: "/analytics", label: "Analytics", icon: "ga4", module: "ga4" },
+    ],
+  },
   {
     label: "AI",
     modules: [
-      // Search Console's AI Overview and AI Mode figures are on every plan; tracked prompts aren't.
-      { href: "/ai", label: "AI visibility", icon: "ai", module: "ai", partOnEveryPlan: true },
-      { href: "/agents", label: "MCP", icon: "mcp", noProject: true },
+      {
+        href: "/ai",
+        label: "AI visibility",
+        icon: "ai",
+        module: "ai",
+        tabs: [
+          { href: "/ai", label: "Overview" },
+          { href: "/ai/actions", label: "Actions" },
+          { href: "/ai/prompts", label: "Prompts" },
+          { href: "/ai/sources", label: "Sources" },
+          { href: "/ai/brands", label: "Brands" },
+        ],
+      },
+      // Search Console's AI Overview and AI Mode figures are on every plan; the weekly checks beside them aren't.
+      { href: "/ai/google", label: "Google AI", icon: "googleAi", module: "ai", partOnEveryPlan: true },
+    ],
+  },
+  {
+    label: "Competitors",
+    modules: [
+      {
+        href: "/competitors",
+        label: "Competitors",
+        icon: "competitors",
+        tabs: [
+          { href: "/competitors", label: "Your competitors" },
+          { href: "/competitors/teardowns", label: "Teardowns" },
+        ],
+      },
+      {
+        href: "/domains",
+        label: "Domain research",
+        icon: "domains",
+        noProject: true,
+        module: "domains",
+        tabs: [
+          { href: "/domains", label: "Overview" },
+          { href: "/domains/keywords", label: "Keywords" },
+          { href: "/domains/pages", label: "Top pages" },
+          // Sites that rank for the same keywords. The project's own competitor list is /competitors.
+          { href: "/domains/competitors", label: "Similar sites" },
+          { href: "/domains/gap", label: "Keyword gap" },
+        ],
+      },
+      {
+        href: "/backlinks",
+        label: "Backlinks",
+        icon: "backlinks",
+        module: "backlinks",
+        tabs: [
+          { href: "/backlinks", label: "Overview" },
+          { href: "/backlinks/referring-domains", label: "Referring domains" },
+          { href: "/backlinks/links", label: "Links" },
+          { href: "/backlinks/anchors", label: "Link text" },
+          { href: "/backlinks/gap", label: "Link gap" },
+          { href: "/backlinks/review", label: "Link review" },
+        ],
+      },
+    ],
+  },
+  {
+    label: "Content",
+    modules: [
+      { href: "/content/briefs", label: "Content briefs", icon: "briefs" },
+      { href: "/content/refresh", label: "Page refresh", icon: "refresh" },
     ],
   },
 ];
+
+const MODULES: readonly NavModule[] = GROUPS.flatMap((g) => g.modules);
+
+/** A module's tab row, by the path of its sidebar row. A module without one has no tabs. */
+export function moduleTabs(href: string): NavTab[] {
+  return [...(MODULES.find((m) => m.href === href)?.tabs ?? [])];
+}
 
 /**
  * The plan modules the sidebar lists (`module`, the ids `rules.planIncludes` takes), so the shell can
  * ask the plan about each one on the server and send the answer with the rest of its data.
  */
-export const NAV_MODULES: readonly string[] = GROUPS.flatMap((g) => g.modules.flatMap((m) => (m.module ? [m.module] : [])));
+export const NAV_MODULES: readonly string[] = [...new Set(MODULES.flatMap((m) => (m.module ? [m.module] : [])))];
+
+/**
+ * The module a path belongs to: the row with the longest path that holds it, so /ai/google is
+ * Google AI's and never AI visibility's. Whole segments only.
+ */
+function moduleOf(pathname: string): NavModule | null {
+  let best: NavModule | null = null;
+  for (const m of MODULES) if (under(m.href, pathname) && (!best || m.href.length > best.href.length)) best = m;
+  return best;
+}
 
 /**
  * The project a page is about, or null for a page about the account or the whole workspace. A
@@ -121,7 +288,44 @@ export function pageProjectId(pathname: string, ids: readonly number[], currentI
   const named = pathProject(pathname);
   if (named != null) return ids.includes(Number(named)) ? Number(named) : null;
   if (pathname === "/") return ids.length === 1 ? currentId : null;
-  return GROUPS.some((g) => g.modules.some((m) => !m.noProject && under(m.href, pathname))) ? currentId : null;
+  const m = moduleOf(pathname);
+  return m && !m.noProject ? currentId : null;
+}
+
+export interface Crumb {
+  label: string;
+  /** Absent on the page itself: the last crumb is where you are. */
+  href?: string;
+}
+
+/**
+ * Where a page sits: its project, its sidebar row and its tab, each a link unless it is the page
+ * itself. A page two levels down (a keyword, a prompt, a brief) ends on the list it belongs to, as a
+ * link back. Empty where the trail would say nothing the title doesn't: All projects, the account's
+ * pages, and research that needs no project. Pure.
+ */
+export function breadcrumbs(pathname: string, project: { id: number; name: string } | null): Crumb[] {
+  const named = pathProject(pathname);
+  if (named != null) {
+    if (!project || String(project.id) !== named) return [];
+    const home = `/projects/${project.id}`;
+    if (pathname === home) return [{ label: project.name }];
+    const rest = pathname.slice(home.length);
+    if (rest === "/settings") return [{ label: project.name, href: home }, { label: "Settings" }];
+    if (rest === "/setup") return [{ label: project.name, href: home }, { label: "Settings", href: `${home}/settings` }, { label: "Guided setup" }];
+    if (rest === "/alerts" || rest.startsWith("/alerts/")) return [{ label: project.name, href: home }, { label: "Alerts" }];
+    return [];
+  }
+  const m = moduleOf(pathname);
+  if (!m) return [];
+  const trail: Crumb[] = [];
+  if (!m.noProject && project) trail.push({ label: project.name, href: `/projects/${project.id}` });
+  // The tab the page is, or is under. The first tab is the row's own page, so it adds nothing.
+  const tab = (m.tabs ?? []).filter((t) => t.href !== m.href && under(t.href, pathname)).sort((a, b) => b.href.length - a.href.length)[0];
+  trail.push(pathname === m.href ? { label: m.label } : { label: m.label, href: m.href });
+  if (tab) trail.push(pathname === tab.href ? { label: tab.label } : { label: tab.label, href: tab.href });
+  // A row with no project and no tab under it is only its own title again.
+  return trail.length === 1 && !trail[0].href ? [] : trail;
 }
 
 /** The mark a module's row carries, or null: the plan includes it, part of it is on every plan, or this copy has no plans to name. */
@@ -144,31 +348,32 @@ export function appNav({ count, currentId, pathname, notIncluded = [] }: { count
     // An archived project's settings names no live project, so it stays with the list it's reached from.
     top.push({ href: "/", label: "All projects", icon: "all", active: onThatList || (named != null && !onProjectPage) });
   }
-  if (hasProject) top.push({ href: overview, label: "Overview", icon: "overview", active: id != null && (pathname === overview || pathname === `${overview}/setup` || (count === 1 && pathname === "/")) });
+  if (hasProject) top.push({ href: overview, label: "Overview", icon: "overview", active: id != null && (pathname === overview || (count === 1 && pathname === "/")) });
 
+  const lit = moduleOf(pathname);
   const modules: NavGroup[] = GROUPS.map((g) => ({
     label: g.label,
     items: g.modules
       .filter((m) => hasProject || m.noProject)
-      .map(({ href, label, icon, module, partOnEveryPlan }) => {
-        const badge = badgeFor(module, notIncluded, partOnEveryPlan);
-        return { href, label, icon, active: under(href, pathname), ...(badge ? { badge } : {}) };
+      .map((m) => {
+        const badge = badgeFor(m.module, notIncluded, m.partOnEveryPlan);
+        return { href: m.href, label: m.label, icon: m.icon, active: m === lit, ...(badge ? { badge } : {}) };
       }),
   })).filter((g) => g.items.length);
 
+  // Guided setup is one of the project's settings, so its row is lit there too.
+  const onSettings = id != null && (pathname === settings || pathname === `${overview}/setup`);
   return [
     ...(top.length ? [{ items: top }] : []),
     ...modules,
-    ...(hasProject
-      ? [
-          {
-            items: [
-              { href: alerts, label: "Alerts", icon: "alerts" as const, active: id != null && under(alerts, pathname) },
-              { href: settings, label: "Project settings", icon: "settings" as const, active: id != null && pathname === settings },
-            ],
-          },
-        ]
-      : []),
+    {
+      items: [
+        ...(hasProject ? [{ href: alerts, label: "Alerts", icon: "alerts" as const, active: id != null && under(alerts, pathname) }] : []),
+        // Agents need no project: a key works for the whole workspace.
+        { href: "/agents", label: "Agents", icon: "mcp" as const, active: under("/agents", pathname) },
+        ...(hasProject ? [{ href: settings, label: "Settings", icon: "settings" as const, active: onSettings }] : []),
+      ],
+    },
   ];
 }
 
@@ -208,52 +413,26 @@ export interface PaletteGroup {
   entries: PaletteEntry[];
 }
 
-/** Every page Cmd+K can open. Plain paths only: `run` spends on arrival, so it can never appear here. */
+/**
+ * Every page Cmd+K can open: each sidebar row, then its other tabs under its name. Plain paths only:
+ * `run` spends on arrival, so it can never appear here. Built from the sidebar's own table, so a
+ * page added there is offered here (nav-model.test.ts checks the list against the route folders).
+ */
+const MODULE_PAGES: PaletteEntry[] = MODULES.flatMap((m) => [{ href: m.href, label: m.label }, ...(m.tabs ?? []).filter((t) => t.href !== m.href).map((t) => ({ href: t.href, label: t.label, hint: m.label }))]);
+
 const PAGES: PaletteEntry[] = [
-  { href: "/rank", label: "Rankings" },
-  { href: "/rank/competitors", label: "Competitors", hint: "Rankings" },
-  { href: "/rank/pages", label: "Pages", hint: "Rankings" },
-  { href: "/rank/cannibalization", label: "Cannibalization", hint: "Rankings" },
-  { href: "/rank/settings", label: "Settings", hint: "Rankings" },
-  { href: "/audit", label: "Site audit" },
-  { href: "/audit/issues", label: "Issues", hint: "Site audit" },
-  { href: "/audit/pages", label: "Pages", hint: "Site audit" },
-  { href: "/audit/compare", label: "Compare crawls", hint: "Site audit" },
-  { href: "/gsc", label: "Search Console" },
-  { href: "/gsc/queries", label: "Queries", hint: "Search Console" },
-  { href: "/gsc/pages", label: "Pages", hint: "Search Console" },
-  { href: "/gsc/opportunities", label: "Opportunities", hint: "Search Console" },
-  { href: "/gsc/countries-devices", label: "Countries & devices", hint: "Search Console" },
-  { href: "/gsc/indexing", label: "Indexing", hint: "Search Console" },
-  { href: "/gsc/inspect", label: "URL inspection", hint: "Search Console" },
-  { href: "/gsc/sitemaps", label: "Sitemaps", hint: "Search Console" },
-  { href: "/ga4", label: "Analytics" },
-  { href: "/ai", label: "AI visibility" },
-  { href: "/ai/prompts", label: "Prompts", hint: "AI visibility" },
-  { href: "/ai/sources", label: "Sources", hint: "AI visibility" },
-  { href: "/ai/brands", label: "Brands", hint: "AI visibility" },
-  { href: "/local", label: "Local SEO" },
-  { href: "/backlinks", label: "Backlinks" },
-  { href: "/backlinks/referring-domains", label: "Referring domains", hint: "Backlinks" },
-  { href: "/backlinks/links", label: "Links", hint: "Backlinks" },
-  { href: "/backlinks/anchors", label: "Anchors", hint: "Backlinks" },
-  { href: "/backlinks/gap", label: "Gap", hint: "Backlinks" },
-  { href: "/backlinks/toxic", label: "Link review", hint: "Backlinks" },
-  { href: "/keywords", label: "Keyword research" },
-  { href: "/keywords/ideas", label: "Ideas", hint: "Keyword research" },
-  { href: "/keywords/lists", label: "Saved lists", hint: "Keyword research" },
-  { href: "/keywords/briefs", label: "Content briefs", hint: "Keyword research" },
-  { href: "/domains", label: "Domain analysis" },
-  { href: "/domains/keywords", label: "Keywords", hint: "Domain analysis" },
-  { href: "/domains/pages", label: "Top pages", hint: "Domain analysis" },
-  { href: "/domains/competitors", label: "Competitors", hint: "Domain analysis" },
-  { href: "/domains/gap", label: "Keyword gap", hint: "Domain analysis" },
+  ...MODULE_PAGES,
+  { href: "/content/briefs/new", label: "New content brief", hint: "Content briefs" },
+  { href: "/", label: "All projects" },
+  { href: "/projects/new", label: "New project" },
+  { href: "/agents", label: "Agents", hint: "MCP, AI agent keys" },
   { href: "/settings", label: "Workspace settings" },
   ...(rules.plansHref ? [{ href: rules.plansHref, label: "Billing" }] : []),
-  { href: "/agents", label: "MCP", hint: "AI agent keys" },
   { href: "/docs", label: "Docs" },
-  { href: "/projects/new", label: "New project" },
 ];
+
+/** Every plain path Cmd+K offers, for the test that holds it to the route folders. */
+export const PALETTE_PATHS: readonly string[] = PAGES.map((p) => p.href);
 
 /** The docs pages about a hosted service's plans and credits, which a copy without plans doesn't offer. */
 const PLAN_DOCS: ReadonlySet<string> = new Set(["getting-started/credits-and-limits", "account/billing"]);
@@ -262,12 +441,10 @@ const PLAN_DOCS: ReadonlySet<string> = new Set(["getting-started/credits-and-lim
 const DOCS_PAGES: PaletteEntry[] = DOCS_ORDER.filter((p) => rules.hasPlans || !PLAN_DOCS.has(p.slug)).map((p) => ({ href: docsPath(p.slug), label: p.label, hint: "Docs" }));
 
 /** The modules about one project, in the sidebar's order. */
-const PROJECT_MODULES: PaletteEntry[] = GROUPS.flatMap((g) => g.modules)
-  .filter((m) => !m.noProject)
-  .map(({ href, label }) => ({ href, label }));
+const PROJECT_MODULES: PaletteEntry[] = MODULES.filter((m) => !m.noProject).map(({ href, label }) => ({ href, label }));
 
 /**
- * `currentId` puts the project in hand first: the pages the sidebar and Project settings reach for it, so
+ * `currentId` puts the project in hand first: the pages the sidebar and Settings reach for it, so
  * a long list of projects can't push them below the fold. Before the data arrives there is none.
  */
 export function appPalette({ projects, owner, currentId = null }: { projects: readonly { id: number; name: string; domain: string }[]; owner: boolean; currentId?: number | null }): PaletteGroup[] {
@@ -287,7 +464,9 @@ export function appPalette({ projects, owner, currentId = null }: { projects: re
     });
   }
   if (projects.length) groups.push({ label: "Projects", entries: projects.map((p) => ({ href: `/projects/${p.id}`, label: p.name, hint: p.domain === p.name ? undefined : p.domain })) });
-  const pages = current ? PAGES.filter((p) => !PROJECT_MODULES.some((m) => m.href === p.href)) : PAGES;
+  // All projects is the home of a workspace with several; with one or none, / is that project or the first step.
+  const all = projects.length >= 2 ? PAGES : PAGES.filter((p) => p.href !== "/");
+  const pages = current ? all.filter((p) => !PROJECT_MODULES.some((m) => m.href === p.href)) : all;
   groups.push({ label: "Pages", entries: owner ? [...pages, { href: "/admin", label: "Admin" }] : pages });
   groups.push({ label: "Docs", entries: DOCS_PAGES });
   return groups;

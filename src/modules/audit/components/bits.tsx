@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { moduleTabs } from "@/components/shell/nav-model";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -14,15 +15,9 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
   return <Badge tone={SEVERITY_TONE[severity]}>{SEVERITY_WORD[severity]}</Badge>;
 }
 
-const AUDIT_TABS = [
-  { href: "/audit", label: "Overview" },
-  { href: "/audit/issues", label: "Issues" },
-  { href: "/audit/pages", label: "Pages" },
-  { href: "/audit/compare", label: "Compare crawls" },
-];
-
+/** The tab row, from the sidebar's table (src/components/shell/nav-model.ts). */
 export function AuditTabs() {
-  return <ModuleTabs tabs={AUDIT_TABS} />;
+  return <ModuleTabs tabs={moduleTabs("/audit")} />;
 }
 
 export interface StatusCounts {

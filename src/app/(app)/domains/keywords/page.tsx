@@ -63,7 +63,7 @@ export default async function DomainKeywordsPage({ searchParams }: PageProps<"/d
   return (
     <>
       <PageHeader
-        title="Domain analysis"
+        title="Domain research"
         description={c.q ? <DomainSource text={`Keywords ${c.q} ranks for on Google in ${location}, with estimated traffic.`} loads={() => [loadKeywords(c, limit)]} /> : `Keywords a domain ranks for on Google in ${location}, with estimated traffic.`}
         actions={c.q && !c.free ? form : undefined}
       />

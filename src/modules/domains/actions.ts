@@ -21,5 +21,5 @@ export async function deleteTeardownAction(id: number): Promise<ActionResult> {
   const refusal = await projectActionRefusal(scope);
   if (refusal) return refusalResult(refusal);
   await deleteTeardown(scope, teardownId);
-  redirect("/domains/teardowns");
+  redirect("/competitors/teardowns");
 }

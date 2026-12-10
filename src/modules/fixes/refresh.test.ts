@@ -85,7 +85,7 @@ describe("refreshSentence", () => {
 
 describe("links", () => {
   it("opens the panel for page-content fixes", () => {
-    expect(refreshHref("https://a.example/x?y=1")).toBe("/fixes/refresh?url=https%3A%2F%2Fa.example%2Fx%3Fy%3D1");
+    expect(refreshHref("https://a.example/x?y=1")).toBe("/content/refresh?url=https%3A%2F%2Fa.example%2Fx%3Fy%3D1");
     expect(refreshesPage("gsc-striking-distance")).toBe(true);
     expect(refreshesPage("title-too-long")).toBe(false);
   });

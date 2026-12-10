@@ -8,6 +8,8 @@ describe("missingPage", () => {
     ["/ai/prompts/4", "This prompt isn't in the current project.", "/ai/prompts", "Back to Prompts"],
     ["/audit/issues/nope", "This issue isn't in the current project.", "/audit", "Back to Site audit"],
     ["/keywords/lists/2", "This list isn't in the current project.", "/keywords/lists", "Back to Keyword lists"],
+    ["/content/briefs/9", "This brief isn't in the current project.", "/content/briefs", "Back to Content briefs"],
+    ["/competitors/teardowns/9", "This teardown isn't in the current project.", "/competitors/teardowns", "Back to Teardowns"],
     ["/projects/8/settings", "This project isn't in your workspace.", "/", "All projects"],
   ])("sends %s back to what's there", (path, message, href, label) => {
     const page = missingPage(path);

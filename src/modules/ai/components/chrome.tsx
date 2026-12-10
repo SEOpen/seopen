@@ -1,5 +1,6 @@
 import { Callout } from "@/components/ui/callout";
 import { CheckFailureCallout } from "@/components/ui/check-failure-callout";
+import { moduleTabs } from "@/components/shell/nav-model";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { checkGate } from "@/lib/billing/check-gate";
 import { isInternal, showsDollarCosts } from "@/lib/billing/gates";
@@ -13,15 +14,7 @@ import { AutoRefresh } from "./run-controls";
 
 export function AiTabs() {
   return (
-    <ModuleTabs
-      tabs={[
-        { href: "/ai", label: "Overview" },
-        { href: "/ai/actions", label: "Actions" },
-        { href: "/ai/prompts", label: "Prompts" },
-        { href: "/ai/sources", label: "Sources" },
-        { href: "/ai/brands", label: "Brands" },
-      ]}
-    />
+    <ModuleTabs tabs={moduleTabs("/ai")} />
   );
 }
 

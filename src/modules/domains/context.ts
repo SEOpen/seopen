@@ -1,3 +1,4 @@
+import { moduleTabs } from "@/components/shell/nav-model";
 import { isFree } from "@/lib/billing/gates";
 import { spendState } from "@/lib/billing/spend";
 import { getCurrentProject, normalizeDomain, type Project } from "@/lib/projects";
@@ -65,13 +66,5 @@ export function holdToQuote(c: DomainContext, sp: SearchParams, pendingUsd: numb
 /** Sub-navigation for /domains. Hrefs carry q and loc but never run=1, so switching tabs never spends. */
 export function domainTabs(q: string, loc: number) {
   const p = { q, loc };
-  return [
-    { href: href("/domains", p), label: "Overview" },
-    { href: href("/domains/keywords", p), label: "Keywords" },
-    { href: href("/domains/pages", p), label: "Top pages" },
-    { href: href("/domains/competitors", p), label: "Competitors" },
-    { href: href("/domains/gap", p), label: "Keyword gap" },
-    // Saved per project, so it takes no domain or market.
-    { href: "/domains/teardowns", label: "Teardowns" },
-  ];
+  return moduleTabs("/domains").map((t) => ({ href: href(t.href, p), label: t.label }));
 }

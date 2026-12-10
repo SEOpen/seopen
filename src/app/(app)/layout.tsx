@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PostHogAnalytics } from "@/components/analytics/posthog-analytics";
 import { BrowserTimeZone } from "@/components/browser-time-zone";
+import { Breadcrumbs } from "@/components/shell/breadcrumbs";
 import { LockedNotice } from "@/components/shell/locked-notice";
 import { AppSidebar, AppSidebarFallback } from "@/components/shell/sidebar";
 import { TimeZoneProvider } from "@/components/time-zone";
@@ -44,6 +45,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           </Suspense>
           <Suspense fallback={null}>
             <LockedNotice shell={shell} />
+          </Suspense>
+          <Suspense fallback={null}>
+            <Breadcrumbs shell={shell} />
           </Suspense>
           <TimeZoneProvider timeZone={currentTimeZone()}>{children}</TimeZoneProvider>
         </main>
