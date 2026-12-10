@@ -101,6 +101,8 @@ const rowTitle = (item: NavGroup["items"][number]) => (item.badge ? `${item.labe
 export interface NavFold {
   open: ReadonlySet<string>;
   toggle: (label: string) => void;
+  /** Fold whatever the window's height: a sidebar drawn inside a frame shorter than the window, as the site's app mockups are. */
+  always?: boolean;
 }
 
 /** The sidebar's rows. In their own file so the marketing site's app mockups draw the same rows without the sidebar's client code. */
@@ -109,7 +111,7 @@ export function NavLinks({ groups, label = "Main", onOpen, fold }: { groups: Nav
     // Tighter from md, so the whole column fits a laptop window about 900px tall; the phone drawer keeps the
     // room for thumbs.
     // A labelled group is a section: its heading, then its rows on a hairline guide. The rail drops both.
-    <nav aria-label={label} className="flex flex-col gap-5 md:gap-3 short:gap-1.5">
+    <nav aria-label={label} className={cn("flex flex-col gap-5 md:gap-3", fold?.always ? "md:gap-1.5" : "short:gap-1.5")}>
       {groups.map((g, i) => {
         // A group holding the current page never folds away, whatever was chosen.
         const shown = !fold || !g.label || fold.open.has(g.label) || g.items.some((item) => item.active);
@@ -117,17 +119,17 @@ export function NavLinks({ groups, label = "Main", onOpen, fold }: { groups: Nav
         return (
           <div key={g.label ?? i}>
             {g.label && (
-              <div className="mb-1 flex h-5 items-center px-2 text-xs font-medium text-muted rail:mb-0 rail:h-2 rail:px-0 short:mb-0.5">
+              <div className={cn("mb-1 flex h-5 items-center px-2 text-xs font-medium text-muted rail:mb-0 rail:h-2 rail:px-0", fold?.always ? "md:mb-0.5" : "short:mb-0.5")}>
                 {fold ? (
                   <>
                     {/* Plain text on a tall window, where nothing folds; the button takes its place on a short one. */}
-                    <span className="short:hidden rail:sr-only">{g.label}</span>
+                    <span className={cn("rail:sr-only", fold.always ? "md:hidden" : "short:hidden")}>{g.label}</span>
                     <button
                       type="button"
                       onClick={() => fold.toggle(g.label!)}
                       aria-expanded={shown}
                       aria-controls={listId}
-                      className={cn("-mx-1 hidden h-5 flex-1 cursor-pointer items-center justify-between rounded-sm px-1 text-left hover:text-fg short:flex rail:hidden", focusRing)}
+                      className={cn("-mx-1 hidden h-5 flex-1 cursor-pointer items-center justify-between rounded-sm px-1 text-left hover:text-fg rail:hidden", fold.always ? "md:flex" : "short:flex", focusRing)}
                     >
                       {g.label}
                       <ChevronDown aria-hidden className={cn("size-3.5 transition-transform duration-[120ms] ease-instrument", !shown && "-rotate-90")} strokeWidth={1.5} />
@@ -139,7 +141,7 @@ export function NavLinks({ groups, label = "Main", onOpen, fold }: { groups: Nav
                 <span aria-hidden className="hidden h-px w-full bg-line-soft rail:block" />
               </div>
             )}
-            <ul id={listId} className={cn("flex flex-col gap-0.5 md:gap-px", g.label && "ml-3 border-l border-tick pl-1.5 rail:ml-0 rail:border-l-0 rail:pl-0", !shown && "short:hidden rail:flex")}>
+            <ul id={listId} className={cn("flex flex-col gap-0.5 md:gap-px", g.label && "ml-3 border-l border-tick pl-1.5 rail:ml-0 rail:border-l-0 rail:pl-0", !shown && (fold?.always ? "md:hidden rail:flex" : "short:hidden rail:flex"))}>
               {g.items.map((item) => {
                 const Icon = ICONS[item.icon];
                 if (onOpen) {

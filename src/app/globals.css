@@ -28,7 +28,9 @@
  */
 @custom-variant short {
   @media (min-width: 48rem) and (max-height: 1139.98px) {
-    @slot;
+    & {
+      @slot;
+    }
   }
 }
 
