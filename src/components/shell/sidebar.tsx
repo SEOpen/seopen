@@ -10,6 +10,7 @@ import { projectIdFromPath } from "@/lib/project-cookie";
 import type { ShellData } from "@/lib/shell";
 import { isSidebarRail, navFoldedSnapshot, parseNavFolded, setNavFolded, setSidebarRail, subscribeNavFolded, subscribeSidebar } from "@/lib/sidebar";
 import { cn } from "@/lib/utils";
+import { ActivityIndicator } from "./activity-indicator";
 import { CommandPalette } from "./command-palette";
 import { focusRing, idle, NavLinks, railIcon, RowMark, rowClass, type NavFold } from "./nav-links";
 import { adminNav, adminPalette, appNav, appPalette, resolveCurrentId, type NavGroup, type PaletteGroup } from "./nav-model";
@@ -291,6 +292,7 @@ export function AppSidebar({ shell, meter }: { shell: Promise<ShellData>; meter:
       }
       footer={
         <>
+          <ActivityIndicator />
           <DocsLink />
           {meter}
           <AccountMenu email={data.email}>

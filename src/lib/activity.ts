@@ -52,8 +52,8 @@ export interface ScheduleReading {
   href: string;
   /** Off: the project hasn't set it up, or its switch is off. `next` then says so. */
   on: boolean;
-  /** ISO. Null when nothing has finished, or nothing stores it. */
-  lastAt: string | null;
+  /** When it last brought data in, in words: "Checked Nov 7", "Data to Nov 6". Null when nothing stores it. */
+  last: string | null;
   /** "Daily at 06:00 ET", "Weekly on Mondays at 07:00 ET", "Every 4 hours". */
   next: string;
 }

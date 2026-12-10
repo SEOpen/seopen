@@ -10,11 +10,14 @@ import { ModuleRow, ModuleRows, ModuleView, type AnyDashboardModule } from "@/co
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { RetryButton } from "@/components/ui/retry-button";
+import { RunList } from "@/components/ui/run-list";
+import { Section } from "@/components/ui/section";
 import { WhatChanged, type ChangeRow } from "@/components/ui/what-changed";
-import { isFree } from "@/lib/billing/gates";
+import { inFlight, type RunReading, type ScheduleReading } from "@/lib/activity";
+import { canSeeFixReports, isFree } from "@/lib/billing/gates";
 import { rules } from "@/plan-policy/rules";
 import { loadBillingWorkspace, projectActionRefusal } from "@/lib/billing/workspace";
-import { failureLine, failureTone, newerFailed, type CheckFailure } from "@/lib/check-failure";
+import { newerFailed, type CheckFailure } from "@/lib/check-failure";
 import { trackedPlaceName } from "@/lib/dataforseo/locations";
 import { listCompetitors, type Project } from "@/lib/projects";
 import { zonedJobTime } from "@/lib/schedule";
@@ -22,10 +25,14 @@ import { cn } from "@/lib/utils";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone } from "@/lib/workspace/current";
 import { AutoRefresh } from "@/modules/audit/components/auto-refresh";
+import { alertCounts, listAlerts } from "@/modules/alerts/queries";
 import type { AuditDashboardData } from "@/modules/audit/dashboard";
+import { fixResultLines, fixSummary, listFixes } from "@/modules/fixes/queries";
+import { loadRuns } from "./activity-load";
+import { buildAttention, type AttentionItem } from "./attention";
 import { ClicksPanel } from "./clicks-panel";
-import { buildHeadlines, finishLine, HEADLINE_MODULES, waitingEmpty } from "./dashboard-headlines";
-import { loadFailures, loadModules, withFailures } from "./dashboard-load";
+import { buildHeadlines, HEADLINE_MODULES, scheduleRows, waitingEmpty } from "./dashboard-headlines";
+import { LOAD_TIMEOUT_MS, loadFailures, loadModules, withFailures, withTimeout } from "./dashboard-load";
 import { loadPanel } from "./dashboard-panel";
 import { PanelKeywordsTable } from "./panel-keywords";
 
@@ -40,9 +47,10 @@ const linkFocus = "rounded-sm focus-visible:outline-1 focus-visible:outline-offs
 const inlineLink = cn("underline-offset-3 hover:underline", linkFocus);
 
 /**
- * One project's Overview, at /projects/[id], and at / when the workspace has only this project: a
- * sentence and its figures, the clicks chart beside What changed, keywords, a section per other module
- * with data, what isn't set up, and when it all last ran.
+ * One project's Overview, at /projects/[id], and at / when the workspace has only this project. It
+ * answers three questions, top to bottom: what is running (and what runs on its own, and when), what
+ * needs attention (a short list, each with one next action), and what changed (the sentence, its
+ * figures, the clicks chart and what the fixes did). A row per module with data follows.
  */
 export async function ProjectDashboard({ project }: { project: Project }) {
   const comps = await listCompetitors(projectScope(project));
@@ -77,7 +85,22 @@ export async function ProjectDashboard({ project }: { project: Project }) {
 /** Runs every module's loader in parallel, then lays out the page. */
 async function Modules({ project }: { project: Project }) {
   const timeZone = await currentTimeZone();
-  const [loadedResults, failures, panel] = await Promise.all([loadModules(project), loadFailures([project], timeZone), loadPanel(project)]);
+  const scope = projectScope(project);
+  // A list that can't be read says nothing, so one slow table can't take the page.
+  const guarded = <T,>(what: string, read: () => Promise<T>, fallback: T) =>
+    withTimeout(read(), LOAD_TIMEOUT_MS).catch((err) => {
+      console.error(`[dashboard] couldn't read ${what} for project ${project.id}`, err);
+      return fallback;
+    });
+  const [loadedResults, failures, panel, runs, openAlerts, alertTotals, topFixes] = await Promise.all([
+    loadModules(project),
+    loadFailures([project], timeZone),
+    loadPanel(project),
+    loadRuns(project),
+    guarded("open alerts", () => listAlerts(scope, { status: "open", limit: 8 }), []),
+    guarded("alert counts", () => alertCounts(scope), { open: 0, total: 0 }),
+    guarded("the top fixes", () => listFixes(scope, { status: ["open"], notSource: "manual" }, 3), { total: 0, rows: [] }),
+  ]);
   const results = withFailures(loadedResults, failures.get(project.id));
 
   const loaded: { module: AnyDashboardModule; data: unknown; note?: string }[] = [];
@@ -112,97 +135,132 @@ async function Modules({ project }: { project: Project }) {
   const headlines = nothingYet ? null : buildHeadlines(results, { gscConnected: !!project.gscProperty, free });
   // Asked only when the page is about to offer setup, which a locked project would refuse.
   const locked = first ? !!(await projectActionRefusal(projectScope(project))) : false;
-  const finish = finishLine(results, timeZone, undefined, free);
+  const schedule = scheduleRows(results, timeZone, { free, searchConsole: !!project.gscProperty });
+  const auditData = loaded.find(({ module }) => module.id === "audit")?.data as AuditDashboardData | undefined;
+  const attention = buildAttention({
+    failed: looking.map(({ module, failure }) => ({ id: module.id, label: module.label, failure })),
+    alerts: { open: openAlerts.map((a) => ({ id: a.id, title: a.title, detail: a.detail, urgent: a.urgent, href: `/projects/${project.id}/alerts/${a.id}` })), total: alertTotals.open, href: `/projects/${project.id}/alerts` },
+    newErrors: auditData?.changes?.errors ?? null,
+    fixes: { top: topFixes.rows.map((f) => fixSummary(f)).map((f) => ({ id: f.id, title: f.title, path: f.path, issue: f.issue })), total: topFixes.total },
+    // Before anything is set up the first-run panel offers Search Console itself.
+    searchConsoleConnected: !!project.gscProperty || nothingYet,
+  });
+  // What the fixes did is on paid plans, as it is on the Fixes page.
+  const fixResults = canSeeFixReports(billing) ? await guarded("what the fixes did", () => fixResultLines(scope), []) : [];
+  const working = inFlight(runs).length > 0;
   const notice = nothingYet && waiting.length > 0 ? waitingEmpty(project.name, { free, modules: waiting.map(({ module: m }) => m.label), time: zonedJobTime("06:00", timeZone) }) : null;
   // A crawl in flight keeps the page fresh, as Site audit does, so its count moves and its results replace it when it ends.
   const crawling = loaded.some(({ module, data }) => module.id === "audit" && !!(data as AuditDashboardData).running);
 
   return (
     <>
-      {crawling && <AutoRefresh seconds={10} />}
+      {/* Work in flight keeps the page fresh: a crawl's count moves every few seconds, the other checks' every half minute or so. */}
+      {(crawling || working) && <AutoRefresh seconds={crawling ? 10 : 30} />}
+
+      <Section title="What's running" className="mt-0">
+        {runs.length > 0 ? (
+          <RunList runs={runs} now={new Date()} className="border-y border-line-soft" />
+        ) : (
+          <p className="text-sm text-secondary">{schedule.length ? "Nothing is running right now." : "Nothing is running yet. Checks start as each part of the project is set up."}</p>
+        )}
+        {nothingYet && working && <FirstResults runs={runs} />}
+        {schedule.length > 0 && <ScheduleList rows={schedule} />}
+      </Section>
+
       {notice && (
-        <EmptyState
-          title={notice.title}
-          description={notice.description}
-          action={
-            free && (
-              <div className="flex flex-wrap gap-2">
-                <ButtonLink href="/audit" prefetch={false}>
-                  Run a site audit
-                </ButtonLink>
-                <ButtonLink href="/gsc" variant="secondary">
-                  Connect Search Console
-                </ButtonLink>
-              </div>
-            )
-          }
-        />
+        <div className="mt-8">
+          <EmptyState
+            title={notice.title}
+            description={notice.description}
+            action={
+              free && (
+                <div className="flex flex-wrap gap-2">
+                  <ButtonLink href="/audit" prefetch={false}>
+                    Run a site audit
+                  </ButtonLink>
+                  <ButtonLink href="/gsc" variant="secondary">
+                    Connect Search Console
+                  </ButtonLink>
+                </div>
+              )
+            }
+          />
+        </div>
       )}
       {first && (
-        <EmptyState
-          title={`Nothing to show for ${project.name} yet`}
-          description={
-            locked
-              ? "Each module adds its numbers here once it has data. This project is read-only, so nothing can be set up until your plan covers it."
-              : free
-                ? "Each module adds its numbers here once it has data. Start with a site audit, or connect Search Console to see what people search for."
-                : "Each module adds its numbers here once it has data. Guided setup suggests competitors, keywords and AI prompts for you to tick, or set up one module yourself."
-          }
-          action={
-            locked ? (
-              <Badge>Read-only</Badge>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <ButtonLink href={free ? "/audit" : `/projects/${project.id}/setup`} prefetch={false}>
-                  {free ? "Run a site audit" : "Start guided setup"}
-                </ButtonLink>
-                <ButtonLink href={free ? "/gsc" : first.setup.href} variant="secondary">
-                  {free ? "Connect Search Console" : `Set up ${first.label}`}
-                </ButtonLink>
-              </div>
-            )
-          }
-        />
+        <div className="mt-8">
+          <EmptyState
+            title={`Nothing to show for ${project.name} yet`}
+            description={
+              locked
+                ? "Each module adds its numbers here once it has data. This project is read-only, so nothing can be set up until your plan covers it."
+                : free
+                  ? "Each module adds its numbers here once it has data. Start with a site audit, or connect Search Console to see what people search for."
+                  : "Each module adds its numbers here once it has data. Guided setup suggests competitors, keywords and AI prompts for you to tick, or set up one module yourself."
+            }
+            action={
+              locked ? (
+                <Badge>Read-only</Badge>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <ButtonLink href={free ? "/audit" : `/projects/${project.id}/setup`} prefetch={false}>
+                    {free ? "Run a site audit" : "Start guided setup"}
+                  </ButtonLink>
+                  <ButtonLink href={free ? "/gsc" : first.setup.href} variant="secondary">
+                    {free ? "Connect Search Console" : `Set up ${first.label}`}
+                  </ButtonLink>
+                </div>
+              )
+            }
+          />
+        </div>
       )}
+
+      {(headlines || attention.items.length > 0) && (
+        <Section title="What needs attention" description={attention.items.length ? "Most urgent first. Each has one next step." : undefined}>
+          {attention.items.length > 0 ? <AttentionList items={attention.items} more={attention.more} /> : <p className="text-sm text-secondary">Nothing needs attention right now.</p>}
+        </Section>
+      )}
+
       {headlines && (
-        <>
+        <Section title="What changed" description="Each number against its own baseline, which its caption names.">
           <Briefing sentence={headlines.sentence} className="mb-7">
             {headlines.figures.map((f) => (
               <FigureView key={f.id} data={f} />
             ))}
           </Briefing>
-          {looking.length > 0 && (
-            <div className="-mt-3 mb-8">
-              <ModuleRows title="Needs a look">
-                {looking.map(({ module: m, failure }) => (
-                  <ModuleRow
-                    key={m.id}
-                    label={m.label}
-                    text={failureLine(failure)}
-                    href={failure.next.href}
-                    action={failure.next.label}
-                    actionLabel={failure.next.label === "View" || failure.next.label === "Reconnect" ? undefined : failure.next.label}
-                    tone={failureTone(failure)}
-                  />
-                ))}
-              </ModuleRows>
-            </div>
-          )}
           <div className="module-rail">
             {panel.clicks && panel.clicks.days.length > 1 ? <ClicksPanel history={panel.clicks} /> : <NoClicks row={headlines.rows.find((r) => r.key === "clicks")} />}
             {/* The figures already say why a module has no number, so the rail lists only what moved. */}
             <WhatChanged rows={headlines.rows.filter((r) => r.state === "value")} also={headlines.also} />
           </div>
-          {panel.keywords && <PanelKeywordsTable data={panel.keywords} className="mt-8" />}
-          {loaded.length > 0 && (
-            // One column of rows at their own height, a hairline between them, no boxes.
-            <div className="mt-8 divide-y divide-line border-t border-line">
-              {loaded.map(({ module, data, note }) => (
-                <ModuleView key={module.id} module={module} data={data} note={note} />
-              ))}
+          {fixResults.length > 0 && (
+            <div className="mt-8">
+              <h3 className="text-[15px] font-medium">What your fixes did</h3>
+              <ul className="mt-2 flex max-w-[69ch] flex-col gap-1.5 text-sm text-secondary">
+                {fixResults.slice(0, 3).map((line) => (
+                  <li key={line.sentence}>{line.sentence}</li>
+                ))}
+              </ul>
+              <Link href="/fixes?status=done" className={cn("mt-2 inline-flex min-h-6 items-center gap-1 text-xs font-medium text-accent", inlineLink)}>
+                Every fix and its result
+                <ArrowRight aria-hidden className="size-3.5" strokeWidth={1.5} />
+              </Link>
             </div>
           )}
-        </>
+          {panel.keywords && <PanelKeywordsTable data={panel.keywords} className="mt-8" />}
+        </Section>
+      )}
+
+      {headlines && loaded.length > 0 && (
+        <Section title="By module" description="Each part of the project, with what its numbers cover.">
+          {/* One column of rows at their own height, a hairline between them, no boxes. */}
+          <div className="divide-y divide-line border-t border-line">
+            {loaded.map(({ module, data, note }) => (
+              <ModuleView key={module.id} module={module} data={data} note={note} />
+            ))}
+          </div>
+        </Section>
       )}
       {waitingRows.length > 0 && (
         <ModuleRows title={free ? "Set up, not checked on Free" : "Waiting for first results"}>
@@ -228,7 +286,89 @@ async function Modules({ project }: { project: Project }) {
       )}
       {notSetUp.length > 0 && <NotSetUp modules={notSetUp} title={first ? "Also available" : "Not set up yet"} setupHref={first || free ? null : `/projects/${project.id}/setup`} />}
       {onStarter.length > 0 && <OnStarter modules={onStarter} />}
-      {finish && <p className="mt-8 border-t border-line-soft pt-3 text-xs text-muted">{finish}</p>}
+    </>
+  );
+}
+
+/** What each first check brings when it finishes, so a new project's home says what to expect, not only that work is under way. */
+const LANDS: readonly { id: string; text: string }[] = [
+  { id: "audit", text: "your health score and the issues worth fixing, on Site audit and Fixes" },
+  { id: "rank", text: "where each tracked keyword ranks on Google, on Rankings" },
+  { id: "ai", text: "which AI assistants name you and cite you, on AI visibility" },
+  { id: "local", text: "where your listing ranks across the map, on Local SEO" },
+  { id: "sync", text: "your clicks, impressions and queries, on Search Console and Analytics" },
+];
+
+/** On a new project: what the checks now running will show, in the order they are listed above. */
+function FirstResults({ runs }: { runs: readonly RunReading[] }) {
+  const lands = LANDS.filter((l) => runs.some((r) => r.id === l.id || r.id.startsWith(`${l.id}:`)));
+  if (!lands.length) return null;
+  return (
+    <div className="mt-4 max-w-[69ch] text-sm text-secondary">
+      <p className="font-medium text-fg">When they finish, this page fills in on its own:</p>
+      <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5">
+        {lands.map((l) => (
+          <li key={l.id}>{l.text}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** What runs on its own, a row each: its name, when it last brought data in, and when it runs next. */
+function ScheduleList({ rows }: { rows: readonly ScheduleReading[] }) {
+  return (
+    <details className="group mt-4">
+      <summary className={cn("flex min-h-6 cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent [&::-webkit-details-marker]:hidden", linkFocus)}>
+        <ArrowRight aria-hidden className="size-3.5 transition-transform duration-[120ms] ease-instrument group-open:rotate-90" strokeWidth={1.5} />
+        What runs on its own, and when
+      </summary>
+      <ul className="mt-2 max-w-3xl divide-y divide-line-soft border-y border-line-soft text-sm">
+        {rows.map((r) => (
+          <li key={r.id} className="grid grid-cols-1 gap-x-4 gap-y-0.5 py-2 @2xl/main:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_minmax(0,1.4fr)]">
+            <Link href={r.href} className={cn("self-start font-medium", inlineLink)}>
+              {r.label}
+            </Link>
+            <span className="text-secondary">{r.last ?? "Runs quietly, with no record to show"}</span>
+            <span className={cn(r.on ? "text-secondary" : "text-muted")}>{r.on ? `Next: ${r.next}` : r.next}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** The short list of what needs attention: a title, one line of why, and one action each. */
+function AttentionList({ items, more }: { items: readonly AttentionItem[]; more: readonly { label: string; href: string }[] }) {
+  return (
+    <>
+      <ul className="divide-y divide-line-soft border-y border-line-soft">
+        {items.map((item) => (
+          <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-2.5">
+            <div className="min-w-0 flex-[1_1_20rem]">
+              <p className="flex items-center gap-2 text-sm font-medium [overflow-wrap:anywhere]">
+                {/* A dot beside the words, never colour alone. */}
+                {item.tone === "bad" && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-bad" />}
+                {item.title}
+              </p>
+              {item.detail && <p className="mt-0.5 line-clamp-2 text-xs text-secondary">{item.detail}</p>}
+            </div>
+            <ButtonLink href={item.href} prefetch={false} variant="secondary" size="sm" className="shrink-0" aria-label={`${item.action}: ${item.title}`}>
+              {item.action}
+            </ButtonLink>
+          </li>
+        ))}
+      </ul>
+      {more.length > 0 && (
+        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          {more.map((m) => (
+            <Link key={m.href} href={m.href} prefetch={false} className={cn("inline-flex min-h-6 items-center gap-1 font-medium text-accent", inlineLink)}>
+              {m.label}
+              <ArrowRight aria-hidden className="size-3.5" strokeWidth={1.5} />
+            </Link>
+          ))}
+        </p>
+      )}
     </>
   );
 }
