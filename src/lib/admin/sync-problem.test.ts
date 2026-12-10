@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { problemSync, syncLabel } from "./sync-problem";
+import { problemSync, syncLabel, withoutKnockOn } from "./sync-problem";
 
 const now = new Date("2026-11-02T12:00:00Z");
 const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
@@ -39,5 +39,21 @@ describe("problemSync", () => {
 describe("syncLabel", () => {
   it("names each source", () => {
     expect(["gsc", "ga4", "posthog", "plausible", "other"].map(syncLabel)).toEqual(["Search Console", "GA4", "PostHog", "Plausible", "other"]);
+  });
+});
+
+describe("withoutKnockOn", () => {
+  const p = (projectId: number, source: string) => ({ projectId, source });
+
+  it("leaves out the AI read's line while the same project's Search Console sync is broken", () => {
+    expect(withoutKnockOn([p(1, "gsc"), p(1, "gsc_ai"), p(1, "ga4")])).toEqual([p(1, "gsc"), p(1, "ga4")]);
+  });
+
+  it("keeps the AI read's own failure when Search Console is fine, and another project's broken sync doesn't hide it", () => {
+    expect(withoutKnockOn([p(2, "gsc_ai"), p(3, "gsc")])).toEqual([p(2, "gsc_ai"), p(3, "gsc")]);
+  });
+
+  it("labels the AI read", () => {
+    expect(syncLabel("gsc_ai")).toBe("Search Console (AI Overviews and AI Mode)");
   });
 });

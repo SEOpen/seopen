@@ -10,7 +10,7 @@ import { isUndefinedTable } from "@/modules/rank/db-errors";
 import { admin } from "@/plan-policy/admin";
 import type { AdminStopped } from "@/lib/billing/policy";
 import { jobErrorLine, type StoredJobError } from "./job-error";
-import { problemSync, syncLabel, type SyncProblem } from "./sync-problem";
+import { problemSync, syncLabel, withoutKnockOn, type SyncProblem } from "./sync-problem";
 
 /**
  * Everything the owner should look at across workspaces: a worker that stopped, a low DataForSEO balance, failed jobs, syncs
@@ -106,7 +106,7 @@ export async function syncProblems(workspaceId?: number, now = new Date()): Prom
         ).map((n) => [n.projectId, n.newest]),
       )
     : new Map<number, string | null>();
-  return rows.flatMap((r) => {
+  const problems = rows.flatMap((r) => {
     const problem = problemSync({ ...r, newestData: r.source === analytics(r) ? newest.get(r.projectId) : null }, now);
     if (!problem) return [];
     return [
@@ -122,6 +122,7 @@ export async function syncProblems(workspaceId?: number, now = new Date()): Prom
       },
     ];
   });
+  return withoutKnockOn(problems);
 }
 
 export interface ConnectionProblem {
