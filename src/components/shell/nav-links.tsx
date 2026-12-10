@@ -100,9 +100,31 @@ const rowTitle = (item: NavGroup["items"][number]) => (item.badge ? `${item.labe
  */
 export interface NavFold {
   open: ReadonlySet<string>;
-  toggle: (label: string) => void;
+  /** Absent on a still picture of the sidebar: the headings show which groups are folded and do nothing. */
+  toggle?: (label: string) => void;
   /** Fold whatever the window's height: a sidebar drawn inside a frame shorter than the window, as the site's app mockups are. */
   always?: boolean;
+}
+
+/** A group's heading where groups fold: a button, or on a still picture of the sidebar the same words and chevron with nothing to press. */
+function FoldHeading({ label, shown, listId, fold }: { label: string; shown: boolean; listId?: string; fold: NavFold }) {
+  const shownAs = cn("-mx-1 hidden h-5 flex-1 items-center justify-between rounded-sm px-1 text-left rail:hidden", fold.always ? "md:flex" : "short:flex");
+  const chevron = <ChevronDown aria-hidden className={cn("size-3.5 transition-transform duration-[120ms] ease-instrument", !shown && "-rotate-90")} strokeWidth={1.5} />;
+  const toggle = fold.toggle;
+  if (!toggle) {
+    return (
+      <span className={shownAs}>
+        {label}
+        {chevron}
+      </span>
+    );
+  }
+  return (
+    <button type="button" onClick={() => toggle(label)} aria-expanded={shown} aria-controls={listId} className={cn(shownAs, "cursor-pointer hover:text-fg", focusRing)}>
+      {label}
+      {chevron}
+    </button>
+  );
 }
 
 /** The sidebar's rows. In their own file so the marketing site's app mockups draw the same rows without the sidebar's client code. */
@@ -124,16 +146,7 @@ export function NavLinks({ groups, label = "Main", onOpen, fold }: { groups: Nav
                   <>
                     {/* Plain text on a tall window, where nothing folds; the button takes its place on a short one. */}
                     <span className={cn("rail:sr-only", fold.always ? "md:hidden" : "short:hidden")}>{g.label}</span>
-                    <button
-                      type="button"
-                      onClick={() => fold.toggle(g.label!)}
-                      aria-expanded={shown}
-                      aria-controls={listId}
-                      className={cn("-mx-1 hidden h-5 flex-1 cursor-pointer items-center justify-between rounded-sm px-1 text-left hover:text-fg rail:hidden", fold.always ? "md:flex" : "short:flex", focusRing)}
-                    >
-                      {g.label}
-                      <ChevronDown aria-hidden className={cn("size-3.5 transition-transform duration-[120ms] ease-instrument", !shown && "-rotate-90")} strokeWidth={1.5} />
-                    </button>
+<FoldHeading label={g.label} shown={shown} listId={listId} fold={fold} />
                   </>
                 ) : (
                   <span className="rail:sr-only">{g.label}</span>
