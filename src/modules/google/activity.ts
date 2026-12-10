@@ -28,6 +28,7 @@ export function readSync(id: string, label: string, href: string, state: Pick<Sy
       // A queued sync's `lastRunAt` is the run before it, which isn't when this one was asked for.
       startedAt: running && state.lastRunAt ? state.lastRunAt.toISOString() : null,
       ...(running ? { phase: state.backfillDone ? "Pulling the last few days" : "Loading history, oldest first" } : {}),
+      slow: true,
       past: [],
       timing: TIMING,
     },

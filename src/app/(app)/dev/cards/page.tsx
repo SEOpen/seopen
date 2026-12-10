@@ -7,6 +7,8 @@ import { ModuleRow, ModuleRows, ModuleView, type AnyDashboardModule, type Dashbo
 import { PageHeader } from "@/components/ui/page-header";
 import { RunList } from "@/components/ui/run-list";
 import { FIXTURE_NOW, RUN_FIXTURES } from "@/lib/activity.fixtures";
+import { buildAttention } from "../../attention";
+import { AttentionList, FirstResults, ScheduleList } from "../../home-parts";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { Trend } from "@/components/ui/trend";
 import { WhatChanged } from "@/components/ui/what-changed";
@@ -21,7 +23,7 @@ import * as ga4 from "@/modules/google/ga4-dashboard.fixtures";
 import * as keywords from "@/modules/keywords/dashboard.fixtures";
 import * as local from "@/modules/local/dashboard.fixtures";
 import * as rank from "@/modules/rank/dashboard.fixtures";
-import { buildHeadlines } from "../../dashboard-headlines";
+import { buildHeadlines, scheduleRows } from "../../dashboard-headlines";
 import { withFailures, type ModuleResult } from "../../dashboard-load";
 import { DASHBOARD_MODULES } from "../../dashboard-modules";
 import { ProjectBoard } from "../../project-board";
@@ -109,6 +111,28 @@ const HEADLINE_STATES: { name: string; results: ModuleResult[]; gscConnected: bo
   { name: "failing and slow loaders", results: results("full", { google: "failed", rank: "slow", ai: "failed", audit: "failed" }), gscConnected: true },
 ];
 
+/** Every kind of thing that can need attention, more than the list shows, so the cap and the "more" links draw too. */
+const ATTENTION_FIXTURE = buildAttention({
+  failed: [{ id: "google", label: "Search Console", failure: { kind: "reconnect", noun: "sync", at: null, day: null, reason: "Google stopped accepting SEOpen's access, so syncs are paused until you reconnect.", retry: false, next: { label: "Reconnect", href: "/gsc" }, provider: "Google" } }],
+  alerts: {
+    open: [
+      { id: 1, title: "A page with clicks broke: /pricing", detail: "It answered 404 in the latest crawl and had 212 clicks in the last 28 days.", urgent: true, href: "/projects/1/alerts/1" },
+      { id: 2, title: "\u201cespresso subscription\u201d left the top 10", detail: "Position 8, then position 14.", urgent: false, href: "/projects/1/alerts/2" },
+    ],
+    total: 5,
+    href: "/projects/1/alerts",
+  },
+  errorsUp: 4,
+  fixes: {
+    top: [
+      { id: 1, title: "Title too long", path: "/guides/pour-over", issue: "The title is 84 characters, so Google cuts it off." },
+      { id: 2, title: "Missing meta description", path: "/shop/filters", issue: "The page has no meta description." },
+    ],
+    total: 30,
+  },
+  searchConsoleConnected: true,
+});
+
 /** Dev only: every dashboard card in every fixture state, plus the change summary, rows and empty state. */
 export default function CardPreviewPage() {
   if (process.env.NODE_ENV === "production") notFound();
@@ -131,6 +155,30 @@ export default function CardPreviewPage() {
                 <RunList runs={f.runs} now={FIXTURE_NOW} />
               </div>
             ))}
+          </div>
+        </section>
+        <section aria-label="Project home">
+          <h2 className="mb-3 text-sm font-medium">Project home: a first run, what needs attention, and what runs on its own</h2>
+          <div className="grid gap-6 @3xl/main:grid-cols-2">
+            <div className="panel p-4">
+              <p className="mb-1 text-xs text-muted">first run, guided setup started a crawl, a rank check and an AI run</p>
+              <RunList runs={RUN_FIXTURES[0].runs} now={FIXTURE_NOW} />
+              <FirstResults runs={RUN_FIXTURES[0].runs} />
+            </div>
+            <div className="panel p-4">
+              <p className="mb-1 text-xs text-muted">first run on Free: only the crawl</p>
+              <RunList runs={RUN_FIXTURES[0].runs.slice(0, 1)} now={FIXTURE_NOW} />
+              <FirstResults runs={RUN_FIXTURES[0].runs.slice(0, 1)} />
+            </div>
+            <div className="panel p-4">
+              <p className="mb-2 text-xs text-muted">what needs attention, every kind, capped</p>
+              <AttentionList {...ATTENTION_FIXTURE} />
+            </div>
+            <div className="panel p-4">
+              <p className="mb-1 text-xs text-muted">what runs on its own: a paid plan, then Free</p>
+              <ScheduleList rows={scheduleRows(results("full"), "America/New_York", { searchConsole: true })} />
+              <ScheduleList rows={scheduleRows(results("full"), "America/New_York", { free: true })} />
+            </div>
           </div>
         </section>
         <section aria-label="Chart or number">

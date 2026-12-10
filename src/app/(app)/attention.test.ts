@@ -8,7 +8,7 @@ const fix = (id: number) => ({ id, title: "Title too long", path: `/page-${id}`,
 const input = (over: Partial<AttentionInput> = {}): AttentionInput => ({
   failed: [],
   alerts: { open: [], total: 0, href: "/projects/3/alerts" },
-  newErrors: null,
+  errorsUp: null,
   fixes: { top: [], total: 0 },
   searchConsoleConnected: true,
   ...over,
@@ -24,7 +24,7 @@ describe("buildAttention", () => {
       input({
         failed: [{ id: "rank", label: "Rankings", failure: failure() }],
         alerts: { open: [alert(1, false), alert(2, true)], total: 2, href: "/projects/3/alerts" },
-        newErrors: 4,
+        errorsUp: 4,
         fixes: { top: [fix(9)], total: 1 },
         searchConsoleConnected: false,
       }),
@@ -33,8 +33,8 @@ describe("buildAttention", () => {
   });
 
   it("gives every item one action, and never one that spends", () => {
-    const { items } = buildAttention(input({ failed: [{ id: "google", label: "Search Console", failure: failure({ kind: "reconnect", provider: "Google", next: { label: "Reconnect", href: "/gsc" } }) }], newErrors: 1, fixes: { top: [fix(1)], total: 1 }, searchConsoleConnected: false }));
-    expect(items.map((i) => i.action)).toEqual(["Reconnect", "See them", "Fix", "Connect"]);
+    const { items } = buildAttention(input({ failed: [{ id: "google", label: "Search Console", failure: failure({ kind: "reconnect", provider: "Google", next: { label: "Reconnect", href: "/gsc" } }) }], errorsUp: 1, fixes: { top: [fix(1)], total: 1 }, searchConsoleConnected: false }));
+    expect(items.map((i) => i.action)).toEqual(["Reconnect", "Compare", "Fix", "Connect"]);
     for (const i of items) expect(i.href).not.toContain("run=");
   });
 
@@ -45,11 +45,11 @@ describe("buildAttention", () => {
     expect(quiet.tone).toBeUndefined();
   });
 
-  it("counts new errors in the singular and the plural, and skips none or fewer", () => {
-    expect(buildAttention(input({ newErrors: 1 })).items[0].title).toBe("1 new error in the latest crawl");
-    expect(buildAttention(input({ newErrors: 1200 })).items[0].title).toBe("1,200 new errors in the latest crawl");
-    expect(buildAttention(input({ newErrors: 0 })).items).toEqual([]);
-    expect(buildAttention(input({ newErrors: -3 })).items).toEqual([]);
+  it("says a rise in errors as the net change it is, and nothing for a fall or no change", () => {
+    expect(buildAttention(input({ errorsUp: 1 })).items[0]).toMatchObject({ title: "Errors are up 1 since the previous crawl", href: "/audit/compare", action: "Compare" });
+    expect(buildAttention(input({ errorsUp: 1200 })).items[0].title).toBe("Errors are up 1,200 since the previous crawl");
+    expect(buildAttention(input({ errorsUp: 0 })).items).toEqual([]);
+    expect(buildAttention(input({ errorsUp: -3 })).items).toEqual([]);
   });
 
   it("caps the list and lets no kind crowd out the rest", () => {

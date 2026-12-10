@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activitySummary, durationWords, inFlight, progressRatio, progressWords, runLine, sortRuns, startedWords, stateWord, timingWords, usualMs, type RunReading } from "./activity";
+import { activitySummary, durationWords, inFlight, watched, progressRatio, progressWords, runLine, sortRuns, startedWords, stateWord, timingWords, usualMs, type RunReading } from "./activity";
 
 const run = (over: Partial<RunReading>): RunReading => ({ id: "rank", label: "Rank check", href: "/rank", state: "running", startedAt: "2026-11-10T12:00:00Z", past: [], timing: "This usually takes a few minutes.", ...over });
 const NOW = new Date("2026-11-10T12:04:30Z");
@@ -25,6 +25,12 @@ describe("sortRuns", () => {
 describe("inFlight", () => {
   it("doesn't count a stuck run as work under way", () => {
     expect(inFlight([run({ id: "a" }), run({ id: "b", state: "queued" }), run({ id: "c", state: "stuck" })]).map((r) => r.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("watched", () => {
+  it("leaves out a stuck run and a sync, which loads history for hours", () => {
+    expect(watched([run({ id: "a" }), run({ id: "b", state: "stuck" }), run({ id: "sync:gsc", slow: true })]).map((r) => r.id)).toEqual(["a"]);
   });
 });
 

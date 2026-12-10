@@ -13,7 +13,7 @@ import { RetryButton } from "@/components/ui/retry-button";
 import { RunList } from "@/components/ui/run-list";
 import { Section } from "@/components/ui/section";
 import { WhatChanged, type ChangeRow } from "@/components/ui/what-changed";
-import { inFlight, type RunReading, type ScheduleReading } from "@/lib/activity";
+import { watched } from "@/lib/activity";
 import { canSeeFixReports, isFree } from "@/lib/billing/gates";
 import { rules } from "@/plan-policy/rules";
 import { loadBillingWorkspace, projectActionRefusal } from "@/lib/billing/workspace";
@@ -29,11 +29,12 @@ import { alertCounts, listAlerts } from "@/modules/alerts/queries";
 import type { AuditDashboardData } from "@/modules/audit/dashboard";
 import { fixResultLines, fixSummary, listFixes } from "@/modules/fixes/queries";
 import { loadRuns } from "./activity-load";
-import { buildAttention, type AttentionItem } from "./attention";
+import { buildAttention } from "./attention";
 import { ClicksPanel } from "./clicks-panel";
 import { buildHeadlines, HEADLINE_MODULES, scheduleRows, waitingEmpty } from "./dashboard-headlines";
 import { LOAD_TIMEOUT_MS, loadFailures, loadModules, withFailures, withTimeout } from "./dashboard-load";
 import { loadPanel } from "./dashboard-panel";
+import { AttentionList, FirstResults, ScheduleList } from "./home-parts";
 import { PanelKeywordsTable } from "./panel-keywords";
 
 const PLANS_HREF = rules.plansHref ?? "/";
@@ -140,14 +141,18 @@ async function Modules({ project }: { project: Project }) {
   const attention = buildAttention({
     failed: looking.map(({ module, failure }) => ({ id: module.id, label: module.label, failure })),
     alerts: { open: openAlerts.map((a) => ({ id: a.id, title: a.title, detail: a.detail, urgent: a.urgent, href: `/projects/${project.id}/alerts/${a.id}` })), total: alertTotals.open, href: `/projects/${project.id}/alerts` },
-    newErrors: auditData?.changes?.errors ?? null,
+    errorsUp: auditData?.changes?.errors ?? null,
     fixes: { top: topFixes.rows.map((f) => fixSummary(f)).map((f) => ({ id: f.id, title: f.title, path: f.path, issue: f.issue })), total: topFixes.total },
     // Before anything is set up the first-run panel offers Search Console itself.
     searchConsoleConnected: !!project.gscProperty || nothingYet,
   });
   // What the fixes did is on paid plans, as it is on the Fixes page.
   const fixResults = canSeeFixReports(billing) ? await guarded("what the fixes did", () => fixResultLines(scope), []) : [];
-  const working = inFlight(runs).length > 0;
+  const working = watched(runs).length > 0;
+  // A crawl in flight counts as loaded data with no finished crawl behind it, so "nothing yet" alone
+  // misses the commonest first run: guided setup starts a crawl by default. This asks for a finished result.
+  const hasResults = loaded.some(({ module, data }) => !(module.id === "audit" && !(data as AuditDashboardData).latest));
+  const firstRun = !hasResults && runs.length > 0;
   const notice = nothingYet && waiting.length > 0 ? waitingEmpty(project.name, { free, modules: waiting.map(({ module: m }) => m.label), time: zonedJobTime("06:00", timeZone) }) : null;
   // A crawl in flight keeps the page fresh, as Site audit does, so its count moves and its results replace it when it ends.
   const crawling = loaded.some(({ module, data }) => module.id === "audit" && !!(data as AuditDashboardData).running);
@@ -163,7 +168,7 @@ async function Modules({ project }: { project: Project }) {
         ) : (
           <p className="text-sm text-secondary">{schedule.length ? "Nothing is running right now." : "Nothing is running yet. Checks start as each part of the project is set up."}</p>
         )}
-        {nothingYet && working && <FirstResults runs={runs} />}
+        {firstRun && <FirstResults runs={runs} />}
         {schedule.length > 0 && <ScheduleList rows={schedule} />}
       </Section>
 
@@ -216,13 +221,13 @@ async function Modules({ project }: { project: Project }) {
         </div>
       )}
 
-      {(headlines || attention.items.length > 0) && (
+      {((headlines && hasResults) || attention.items.length > 0) && (
         <Section title="What needs attention" description={attention.items.length ? "Most urgent first. Each has one next step." : undefined}>
           {attention.items.length > 0 ? <AttentionList items={attention.items} more={attention.more} /> : <p className="text-sm text-secondary">Nothing needs attention right now.</p>}
         </Section>
       )}
 
-      {headlines && (
+      {headlines && hasResults && (
         <Section title="What changed" description="Each number against its own baseline, which its caption names.">
           <Briefing sentence={headlines.sentence} className="mb-7">
             {headlines.figures.map((f) => (
@@ -252,7 +257,7 @@ async function Modules({ project }: { project: Project }) {
         </Section>
       )}
 
-      {headlines && loaded.length > 0 && (
+      {headlines && hasResults && loaded.length > 0 && (
         <Section title="By module" description="Each part of the project, with what its numbers cover.">
           {/* One column of rows at their own height, a hairline between them, no boxes. */}
           <div className="divide-y divide-line border-t border-line">
@@ -286,89 +291,6 @@ async function Modules({ project }: { project: Project }) {
       )}
       {notSetUp.length > 0 && <NotSetUp modules={notSetUp} title={first ? "Also available" : "Not set up yet"} setupHref={first || free ? null : `/projects/${project.id}/setup`} />}
       {onStarter.length > 0 && <OnStarter modules={onStarter} />}
-    </>
-  );
-}
-
-/** What each first check brings when it finishes, so a new project's home says what to expect, not only that work is under way. */
-const LANDS: readonly { id: string; text: string }[] = [
-  { id: "audit", text: "your health score and the issues worth fixing, on Site audit and Fixes" },
-  { id: "rank", text: "where each tracked keyword ranks on Google, on Rankings" },
-  { id: "ai", text: "which AI assistants name you and cite you, on AI visibility" },
-  { id: "local", text: "where your listing ranks across the map, on Local SEO" },
-  { id: "sync", text: "your clicks, impressions and queries, on Search Console and Analytics" },
-];
-
-/** On a new project: what the checks now running will show, in the order they are listed above. */
-function FirstResults({ runs }: { runs: readonly RunReading[] }) {
-  const lands = LANDS.filter((l) => runs.some((r) => r.id === l.id || r.id.startsWith(`${l.id}:`)));
-  if (!lands.length) return null;
-  return (
-    <div className="mt-4 max-w-[69ch] text-sm text-secondary">
-      <p className="font-medium text-fg">When they finish, this page fills in on its own:</p>
-      <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5">
-        {lands.map((l) => (
-          <li key={l.id}>{l.text}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** What runs on its own, a row each: its name, when it last brought data in, and when it runs next. */
-function ScheduleList({ rows }: { rows: readonly ScheduleReading[] }) {
-  return (
-    <details className="group mt-4">
-      <summary className={cn("flex min-h-6 cursor-pointer list-none items-center gap-1 text-xs font-medium text-accent [&::-webkit-details-marker]:hidden", linkFocus)}>
-        <ArrowRight aria-hidden className="size-3.5 transition-transform duration-[120ms] ease-instrument group-open:rotate-90" strokeWidth={1.5} />
-        What runs on its own, and when
-      </summary>
-      <ul className="mt-2 max-w-3xl divide-y divide-line-soft border-y border-line-soft text-sm">
-        {rows.map((r) => (
-          <li key={r.id} className="grid grid-cols-1 gap-x-4 gap-y-0.5 py-2 @2xl/main:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_minmax(0,1.4fr)]">
-            <Link href={r.href} className={cn("self-start font-medium", inlineLink)}>
-              {r.label}
-            </Link>
-            <span className="text-secondary">{r.last ?? "Runs quietly, with no record to show"}</span>
-            <span className={cn(r.on ? "text-secondary" : "text-muted")}>{r.on ? `Next: ${r.next}` : r.next}</span>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
-/** The short list of what needs attention: a title, one line of why, and one action each. */
-function AttentionList({ items, more }: { items: readonly AttentionItem[]; more: readonly { label: string; href: string }[] }) {
-  return (
-    <>
-      <ul className="divide-y divide-line-soft border-y border-line-soft">
-        {items.map((item) => (
-          <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-2.5">
-            <div className="min-w-0 flex-[1_1_20rem]">
-              <p className="flex items-center gap-2 text-sm font-medium [overflow-wrap:anywhere]">
-                {/* A dot beside the words, never colour alone. */}
-                {item.tone === "bad" && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-bad" />}
-                {item.title}
-              </p>
-              {item.detail && <p className="mt-0.5 line-clamp-2 text-xs text-secondary">{item.detail}</p>}
-            </div>
-            <ButtonLink href={item.href} prefetch={false} variant="secondary" size="sm" className="shrink-0" aria-label={`${item.action}: ${item.title}`}>
-              {item.action}
-            </ButtonLink>
-          </li>
-        ))}
-      </ul>
-      {more.length > 0 && (
-        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          {more.map((m) => (
-            <Link key={m.href} href={m.href} prefetch={false} className={cn("inline-flex min-h-6 items-center gap-1 font-medium text-accent", inlineLink)}>
-              {m.label}
-              <ArrowRight aria-hidden className="size-3.5" strokeWidth={1.5} />
-            </Link>
-          ))}
-        </p>
-      )}
     </>
   );
 }

@@ -105,7 +105,7 @@ describe("readLocalChecks", () => {
 describe("readSync", () => {
   it("reads a queued or running sync, and nothing for one at rest", () => {
     expect(readSync("sync:gsc", "Search Console sync", "/gsc", { status: "queued", lastRunAt: ago(24 * 60 * MIN), backfillDone: false })[0]).toMatchObject({ state: "queued", startedAt: null });
-    expect(readSync("sync:gsc", "Search Console sync", "/gsc", { status: "running", lastRunAt: ago(MIN), backfillDone: false })[0]).toMatchObject({ state: "running", phase: "Loading history, oldest first" });
+    expect(readSync("sync:gsc", "Search Console sync", "/gsc", { status: "running", lastRunAt: ago(MIN), backfillDone: false })[0]).toMatchObject({ state: "running", phase: "Loading history, oldest first", slow: true });
     for (const status of ["ok", "idle", "error", "quota", "reauth"]) expect(readSync("sync:gsc", "x", "/gsc", { status, lastRunAt: null, backfillDone: true })).toEqual([]);
     expect(readSync("sync:gsc", "x", "/gsc", null)).toEqual([]);
   });

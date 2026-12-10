@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RunList } from "@/components/ui/run-list";
-import { activitySummary, inFlight, type RunReading } from "@/lib/activity";
+import { activitySummary, inFlight, watched, type RunReading } from "@/lib/activity";
 import { cn } from "@/lib/utils";
 import { focusRing, idle, railIcon, rowClass } from "./nav-links";
 import { useDismiss } from "./use-dismiss";
@@ -50,7 +50,7 @@ export function ActivityIndicator() {
         .then((body) => {
           if (stopped) return;
           if (body) setAnswer(body);
-          timer = setTimeout(ask, body && inFlight(body.runs).length ? BUSY_MS : IDLE_MS);
+          timer = setTimeout(ask, body && watched(body.runs).length ? BUSY_MS : IDLE_MS);
         })
         // A failed or aborted look keeps the last answer; the next one tries again.
         .catch(() => {
@@ -100,7 +100,7 @@ export function ActivityIndicator() {
           onClick={(e) => {
             if ((e.target as HTMLElement).closest("a")) close();
           }}
-          className="absolute bottom-full left-0 z-50 mb-1.5 flex max-h-[min(28rem,70dvh)] w-80 flex-col overflow-y-auto rounded-lg border border-control-edge bg-surface p-3 text-fg rail:bottom-0 rail:left-full rail:mb-0 rail:ml-2"
+          className="absolute bottom-full left-0 z-50 mb-1.5 flex max-h-[min(28rem,70dvh)] w-full flex-col md:w-80 overflow-y-auto rounded-lg border border-control-edge bg-surface p-3 text-fg rail:bottom-0 rail:left-full rail:mb-0 rail:ml-2"
         >
           <p className="text-sm font-medium">{answer?.project ? answer.project.name : "Activity"}</p>
           <p role="status" className="text-xs text-muted">

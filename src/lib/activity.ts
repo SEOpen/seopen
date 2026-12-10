@@ -41,6 +41,8 @@ export interface RunReading {
   phase?: string;
   /** How long this project's own finished runs of this kind took, newest first, in ms. Empty with no history. */
   past: number[];
+  /** A history load can run for hours in short hops, so nothing refreshes for it: it is listed, not watched. */
+  slow?: true;
   /** What the module's own page already says about timing, for a project with no history: "This usually takes a few minutes." */
   timing: string;
 }
@@ -68,6 +70,11 @@ export function sortRuns(runs: readonly RunReading[]): RunReading[] {
 /** The runs that count as work under way. A stuck one isn't: nothing is happening on it. */
 export function inFlight(runs: readonly RunReading[]): RunReading[] {
   return runs.filter((r) => r.state !== "stuck");
+}
+
+/** The runs worth refreshing for: under way, and not a sync that loads history for hours. */
+export function watched(runs: readonly RunReading[]): RunReading[] {
+  return inFlight(runs).filter((r) => !r.slow);
 }
 
 /** How far along, 0 to 1, or null when there is nothing to divide by. */

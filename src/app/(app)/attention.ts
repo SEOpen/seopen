@@ -9,7 +9,7 @@ import { failureLine } from "@/lib/check-failure";
  * is fixed and stated, most urgent kind first:
  *   1. a check that failed or a connection to redo: nothing after it can be trusted until it's fixed
  *   2. urgent alerts: a page with clicks broke, or a search bot is newly blocked
- *   3. errors the latest crawl found that the one before it didn't
+ *   3. more errors in the latest crawl than in the one before it
  *   4. other open alerts, such as a keyword leaving the top 10
  *   5. the fixes worth most, in the order the Fixes page ranks them
  *   6. Search Console not connected, which every "what changed" figure leans on
@@ -32,8 +32,8 @@ export interface AttentionItem {
 export interface AttentionInput {
   failed: readonly { id: string; label: string; failure: CheckFailure }[];
   alerts: { open: readonly { id: number; title: string; detail: string | null; urgent: boolean; href: string }[]; total: number; href: string };
-  /** Errors in the latest crawl that the crawl before it didn't have. Null with fewer than two crawls. */
-  newErrors: number | null;
+  /** Errors in the latest crawl minus the crawl before it: a net change, not a count of new ones. Null with fewer than two crawls. */
+  errorsUp: number | null;
   fixes: { top: readonly { id: number; title: string; path: string; issue: string }[]; total: number };
   searchConsoleConnected: boolean;
 }
@@ -53,8 +53,8 @@ export function buildAttention(input: AttentionInput): { items: AttentionItem[];
   const alert = (a: AttentionInput["alerts"]["open"][number]): AttentionItem => ({ id: `alert:${a.id}`, kind: "alert", title: a.title, detail: a.detail, href: a.href, action: "Open", ...(a.urgent ? { tone: "bad" as const } : {}) });
   const urgent = input.alerts.open.filter((a) => a.urgent).slice(0, PER_KIND);
   items.push(...urgent.map(alert));
-  if (input.newErrors != null && input.newErrors > 0) {
-    items.push({ id: "errors", kind: "errors", title: `${plural(input.newErrors, "new error", "new errors")} in the latest crawl`, detail: "Errors the crawl before it didn't find.", href: "/audit/issues?severity=error&new=1", action: "See them" });
+  if (input.errorsUp != null && input.errorsUp > 0) {
+    items.push({ id: "errors", kind: "errors", title: `Errors are up ${input.errorsUp.toLocaleString("en-US")} since the previous crawl`, detail: "Compare the two crawls to see which checks got worse.", href: "/audit/compare", action: "Compare" });
   }
   const calm = input.alerts.open.filter((a) => !a.urgent).slice(0, PER_KIND);
   items.push(...calm.map(alert));
