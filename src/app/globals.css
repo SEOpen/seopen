@@ -21,13 +21,13 @@
 }
 
 /*
- * A short window with the full sidebar: under 900px tall, from md up. There each of the sidebar's
- * groups can be folded (src/components/shell/nav-links.tsx), so someone on a small laptop can keep
- * the list from scrolling. On a taller window nothing folds. The phone drawer scrolls and the rail has
- * no headings, so neither folds.
+ * A window too short to show the full sidebar at once, from md up. The lockup, switcher, search and
+ * foot take 252px and the open list 888px, so under 1140px each of the sidebar's groups can be folded
+ * (src/components/shell/nav-links.tsx) to keep the list from scrolling. On a taller window the whole
+ * list shows and nothing folds. The phone drawer scrolls and the rail has no headings, so neither folds.
  */
 @custom-variant short {
-  @media (min-width: 48rem) and (max-height: 899.98px) {
+  @media (min-width: 48rem) and (max-height: 1139.98px) {
     & {
       @slot;
     }
