@@ -10,7 +10,7 @@ import * as google from "@/modules/google/dashboard.fixtures";
 import * as ga4 from "@/modules/google/ga4-dashboard.fixtures";
 import * as local from "@/modules/local/dashboard.fixtures";
 import * as rank from "@/modules/rank/dashboard.fixtures";
-import { buildHeadlines, clicksThisWeek, finishLine, overviewSentence, waitingEmpty } from "./dashboard-headlines";
+import { buildHeadlines, clicksThisWeek, finishLine, overviewSentence, scheduleRows, waitingEmpty } from "./dashboard-headlines";
 import type { ModuleResult } from "./dashboard-load";
 import { DASHBOARD_MODULES } from "./dashboard-modules";
 import { rules } from "@/plan-policy/rules";
@@ -454,5 +454,38 @@ describe("a source whose newest check failed", () => {
     const list = withFailure(results({ backlinks: { data: backlinks.fixtures.full } }), { backlinks: snapshotFailed });
     expect(finishLine(list, "UTC")).toContain("Backlinks as of Oct 27, last check failed Nov 7.");
     expect(finishLine(list, "UTC")).not.toMatch(/Backlinks as of [^.]+, then weekly/);
+  });
+});
+
+describe("scheduleRows", () => {
+  const now = new Date("2026-11-10T15:00:00Z");
+  const full = results({ ga4: { data: ga4.fixtures.full }, backlinks: { data: backlinks.fixtures.full } });
+  const schedule = (r: ModuleResult[], opts: Parameters<typeof scheduleRows>[2] = {}) => scheduleRows(r, "America/New_York", { now, ...opts });
+  const byId = (rows: ReturnType<typeof scheduleRows>, id: string) => rows.find((r) => r.id === id);
+  const nothing = DASHBOARD_MODULES.map((module: AnyDashboardModule): ModuleResult => ({ module, status: "empty" }));
+
+  it("lists only what is set up, with when each ran last and when it runs next", () => {
+    const rows = schedule(full, { searchConsole: true });
+    expect(byId(rows, "rank")?.next).toBe("Daily at 06:00 ET");
+    expect(byId(rows, "ai")?.next).toBe("Mondays at 07:00 ET");
+    expect(byId(rows, "google")?.next).toBe("Daily at 07:00 ET");
+    expect(byId(rows, "indexing")).toMatchObject({ last: null, next: "Every 4 hours" });
+    for (const r of rows) expect(r.href).not.toContain("?");
+    expect(byId(rows, "local")).toBeUndefined();
+    expect(schedule(nothing)).toEqual([]);
+  });
+
+  it("gives each Analytics source its own job's time, not Search Console's", () => {
+    expect(byId(schedule(full), "ga4")?.next).toBe("Daily at 07:20 ET");
+  });
+
+  it("promises the Free plan no run it doesn't make", () => {
+    const rows = schedule(full, { free: true });
+    for (const id of ["rank", "ai", "backlinks"]) expect(byId(rows, id)).toMatchObject({ on: false, next: "Not run on the Free plan" });
+    expect(byId(rows, "google")?.on).toBe(true);
+  });
+
+  it("leaves the indexing check out until Search Console is connected", () => {
+    expect(byId(schedule(full), "indexing")).toBeUndefined();
   });
 });

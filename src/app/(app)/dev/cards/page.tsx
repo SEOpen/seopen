@@ -5,6 +5,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { ModuleRow, ModuleRows, ModuleView, type AnyDashboardModule, type DashboardFixtures } from "@/components/ui/module-card";
 import { PageHeader } from "@/components/ui/page-header";
+import { RunList } from "@/components/ui/run-list";
+import { FIXTURE_NOW, RUN_FIXTURES } from "@/lib/activity.fixtures";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { Trend } from "@/components/ui/trend";
 import { WhatChanged } from "@/components/ui/what-changed";
@@ -119,6 +121,17 @@ export default function CardPreviewPage() {
           <h2 className="mb-3 text-sm font-medium">All projects, a card per state</h2>
           <Briefing sentence={boardSentence(OVERVIEW_ROWS.map((r) => ({ name: r.name, summary: summarize(r.results), worstClause: worstClause(r.results) })))} className="mb-5" />
           <ProjectBoard projects={OVERVIEW_ROWS.map((r, i) => ({ id: i + 1, name: r.name, domain: r.domain, locked: !!r.locked, summary: summarize(r.results) }))} />
+        </section>
+        <section aria-label="What's running">
+          <h2 className="mb-3 text-sm font-medium">What&apos;s running: every state a run can be in</h2>
+          <div className="grid gap-6 @3xl/main:grid-cols-2">
+            {RUN_FIXTURES.map((f) => (
+              <div key={f.name} className="panel p-4">
+                <p className="mb-1 text-xs text-muted">{f.name}</p>
+                <RunList runs={f.runs} now={FIXTURE_NOW} />
+              </div>
+            ))}
+          </div>
         </section>
         <section aria-label="Chart or number">
           <h2 className="mb-3 text-sm font-medium">Chart or number: every shape the rule can pick</h2>

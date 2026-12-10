@@ -347,7 +347,7 @@ export function SetupWizard({ projectId, domain, state }: { projectId: number; d
       // One column, not a side rail: the listing form sets its columns by the page's width, so a rail would squeeze it.
       <div className="grid max-w-2xl gap-6">
         <Card>
-          <CardHeader title="Set up" description="What was added and started, and where to see it. Anything that didn't go through says why." />
+          <CardHeader title="Set up" description="What was added and started. Anything that didn't go through says why. The Overview shows each check while it runs, how long it usually takes, and fills in as each one finishes." />
           <ul className="divide-y divide-line text-sm">
             {applied.map((r) => (
               <li key={r.step} className="flex items-start gap-3 px-4 py-2.5">
@@ -368,7 +368,7 @@ export function SetupWizard({ projectId, domain, state }: { projectId: number; d
           </ul>
           <CardBody className="flex flex-wrap gap-2 border-t border-line">
             <ButtonLink href={`/projects/${projectId}`} prefetch={false}>
-              Go to Overview
+              Watch them on the Overview
             </ButtonLink>
             <ButtonLink href="/gsc" variant="secondary">
               Connect Search Console
