@@ -43,6 +43,7 @@ const ready = await testDb();
 const { db } = await import("@/db");
 const s = await import("@/db/schema");
 const { pollOnce, storeResult } = await import("./tracker");
+const { MIN_RECHECKS_PER_RUN, recheckBudget } = await import("./recheck");
 
 const DATE = "2026-11-03";
 const LOCATION = 2840;
@@ -236,15 +237,14 @@ describe.skipIf(!ready)("rechecks", () => {
     expect(await tasksOf(x)).toHaveLength(3);
   });
 
-  it("records it as not ranking after three days of not checked", async () => {
+  it("records it as not ranking after three days of not checked, on one look", async () => {
     const x = await seed([
       { date: "2026-10-31", position: 5, notChecked: true },
       { date: "2026-11-01", position: 5, notChecked: true },
       { date: "2026-11-02", position: 5, notChecked: true },
     ]);
     await answer(x, null);
-    await answer(x, null);
-    await answer(x, null);
+    expect(posts).toHaveLength(0);
     const row = await dayRow(x);
     expect(row?.position).toBeNull();
     expect(row?.notChecked).toBe(false);
@@ -375,3 +375,47 @@ describe.skipIf(!ready)("storeResult on the same day", () => {
     expect(row?.notChecked).toBe(false);
   });
 });
+
+describe.skipIf(!ready)("what rechecks cost", () => {
+  beforeEach(async () => {
+    posts.length = 0;
+    refuse = false;
+    // As above: old pending rows would crowd out this test's.
+    await db.update(s.rankTasks).set({ status: "done" }).where(and(eq(s.rankTasks.status, "pending"), lt(s.rankTasks.postedAt, new Date(Date.now() - 20 * 60_000))));
+  });
+
+  it("takes no extra look at a miss the day before already confirmed, and keeps it not checked", async () => {
+    const x = await seed([
+      { date: "2026-11-02", position: 5, notChecked: true },
+      { date: "2026-11-01", position: 5 },
+    ]);
+    await answer(x, null);
+    expect(posts).toHaveLength(0);
+    expect((await dayRow(x))?.notChecked).toBe(true);
+  });
+
+  it("stops a run's extra looks at its budget and settles the rest on what was seen", async () => {
+    const [ws] = await db.insert(s.workspaces).values({ name: `rank-${randomUUID()}`, plan: "internal" }).returning();
+    const [project] = await db.insert(s.projects).values({ workspaceId: ws.id, name: "Site", domain: `site-${ws.id}.example` }).returning();
+    const scope = { workspaceId: ws.id, projectId: project.id };
+    const count = MIN_RECHECKS_PER_RUN + 4;
+    const [run] = await db.insert(s.rankRuns).values({ ...scope, kind: "daily", date: DATE, depth: 20, status: "pending", tasksTotal: count, locationCode: LOCATION }).returning();
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const [keyword] = await db.insert(s.rankKeywords).values({ ...scope, keyword: `kw ${i}` }).returning();
+      await db.insert(s.rankResults).values({ ...scope, keywordId: keyword.id, date: "2026-11-02", depth: 20, locationCode: LOCATION, position: 5, url: `https://${project.domain}/old`, checkedAt: new Date("2026-11-02T06:00:00Z") });
+      const id = `${PREFIX}-${++nextId}`;
+      await db.insert(s.rankTasks).values({ id, workspaceId: ws.id, runId: run.id, keywordId: keyword.id });
+      ids.push(id);
+    }
+    for (const id of ids) answers.set(id, serp(project.domain, null));
+    await pollOnce();
+    for (const id of ids) answers.delete(id);
+
+    expect(posts.flat()).toHaveLength(recheckBudget(count));
+    const rows = await db.select().from(s.rankResults).where(and(eq(s.rankResults.projectId, project.id), eq(s.rankResults.date, DATE)));
+    expect(rows).toHaveLength(count - recheckBudget(count));
+    expect(rows.every((r) => r.notChecked)).toBe(true);
+  });
+});
+
