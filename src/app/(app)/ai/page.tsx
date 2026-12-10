@@ -75,7 +75,12 @@ export default async function AiOverviewPage() {
     <>
       <PageHeader
         title="AI visibility"
-        description={`How often ${ASSISTANTS} name ${project.name} when asked your tracked questions.${onStarter ? "" : ` ${aiRunLabel(lastRunAt ? formatDateTimeZoned(lastRunAt, timeZone) : null, failure)}, asked weekly on ${days}.`}`}
+        description={
+          // Free tracks no questions, so its page is about what it does see.
+          onStarter
+            ? `How often Google's AI Overviews and AI Mode show ${project.name}, from Search Console.`
+            : `How often ${ASSISTANTS} name ${project.name} when asked your tracked questions. ${aiRunLabel(lastRunAt ? formatDateTimeZoned(lastRunAt, timeZone) : null, failure)}, asked weekly on ${days}.`
+        }
         actions={
           onStarter ? undefined : (
             <RunButton
@@ -96,7 +101,11 @@ export default async function AiOverviewPage() {
       <RunStatus scope={projectScope(project)} canRun={prompts.some((p) => p.active)} answersAt={lastRunAt} />
 
       {onStarter ? (
-        <PlanFeature module="ai" />
+        // Free sees what it has first, Search Console's figures, then what Starter adds.
+        <>
+          <GoogleAiTraffic view={googleAi} />
+          <PlanFeature module="ai" />
+        </>
       ) : !prompts.length ? (
         <EmptyState
           title="No tracked prompts yet"
@@ -208,7 +217,7 @@ export default async function AiOverviewPage() {
       )}
 
       {/* Search Console's own figures: they need no tracked prompts and cost nothing, so every plan sees them. */}
-      <GoogleAiTraffic view={googleAi} />
+      {!onStarter && <GoogleAiTraffic view={googleAi} />}
 
       {prompts.length > 0 && (
         <>

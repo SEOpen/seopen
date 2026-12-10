@@ -73,8 +73,10 @@ export function resolveCurrentId(ids: readonly number[], candidates: { path: str
  * The modules by what they're about. Within a group your own data comes first and research last.
  * `noProject` works without one, so it's all that shows before the first project exists.
  * A module's own pages stay as tabs on the page, because some of them need the domain or keyword it's looking at.
+ * `partOnEveryPlan` marks a module whose page has a part every plan gets, so its row never carries the
+ * plan's lock: the page shows that part and says what the rest needs.
  */
-const GROUPS: { label: string; modules: { href: string; label: string; icon: NavIconKey; noProject?: boolean; module?: string }[] }[] = [
+const GROUPS: { label: string; modules: { href: string; label: string; icon: NavIconKey; noProject?: boolean; module?: string; partOnEveryPlan?: true }[] }[] = [
   {
     label: "Domain",
     modules: [
@@ -97,7 +99,8 @@ const GROUPS: { label: string; modules: { href: string; label: string; icon: Nav
   {
     label: "AI",
     modules: [
-      { href: "/ai", label: "AI visibility", icon: "ai", module: "ai" },
+      // Search Console's AI Overview and AI Mode figures are on every plan; tracked prompts aren't.
+      { href: "/ai", label: "AI visibility", icon: "ai", module: "ai", partOnEveryPlan: true },
       { href: "/agents", label: "MCP", icon: "mcp", noProject: true },
     ],
   },
@@ -121,8 +124,9 @@ export function pageProjectId(pathname: string, ids: readonly number[], currentI
   return GROUPS.some((g) => g.modules.some((m) => !m.noProject && under(m.href, pathname))) ? currentId : null;
 }
 
-/** The mark a module's row carries, or null: the plan includes it, or this copy has no plans to name. */
-const badgeFor = (module: string | undefined, notIncluded: readonly string[]) => (module && notIncluded.includes(module) && rules.notIncludedLabel ? rules.notIncludedLabel : null);
+/** The mark a module's row carries, or null: the plan includes it, part of it is on every plan, or this copy has no plans to name. */
+const badgeFor = (module: string | undefined, notIncluded: readonly string[], partOnEveryPlan?: true) =>
+  module && !partOnEveryPlan && notIncluded.includes(module) && rules.notIncludedLabel ? rules.notIncludedLabel : null;
 
 /** `notIncluded`: the `NAV_MODULES` the workspace's plan leaves out, each marked with `rules.notIncludedLabel`. */
 export function appNav({ count, currentId, pathname, notIncluded = [] }: { count: number | null; currentId: number | null; pathname: string; notIncluded?: readonly string[] }): NavGroup[] {
@@ -146,8 +150,8 @@ export function appNav({ count, currentId, pathname, notIncluded = [] }: { count
     label: g.label,
     items: g.modules
       .filter((m) => hasProject || m.noProject)
-      .map(({ href, label, icon, module }) => {
-        const badge = badgeFor(module, notIncluded);
+      .map(({ href, label, icon, module, partOnEveryPlan }) => {
+        const badge = badgeFor(module, notIncluded, partOnEveryPlan);
         return { href, label, icon, active: under(href, pathname), ...(badge ? { badge } : {}) };
       }),
   })).filter((g) => g.items.length);
