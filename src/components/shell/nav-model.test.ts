@@ -143,7 +143,8 @@ describe("appNav", () => {
     const nav = appNav({ count: 1, currentId: 3, pathname: "/", notIncluded: ["rank", "keywords"] });
     const marked = nav.flatMap((g) => g.items).filter((i) => i.badge);
     // A copy without plans includes everything, and says nothing even if asked.
-    expect(marked.map((i) => i.label)).toEqual(rules.notIncludedLabel ? ["Rankings", "Keyword research"] : []);
+    // Content briefs was a page of Keyword research, so it carries that module's mark.
+    expect(marked.map((i) => i.label)).toEqual(rules.notIncludedLabel ? ["Rankings", "Keyword research", "Content briefs"] : []);
     for (const i of marked) expect(i.badge).toBe(rules.notIncludedLabel);
     expect(appNav({ count: 1, currentId: 3, pathname: "/" }).flatMap((g) => g.items).some((i) => i.badge)).toBe(false);
   });
