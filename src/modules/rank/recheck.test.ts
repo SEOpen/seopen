@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baselineFrom, bestLook, carryDeepPositions, MAX_NOT_CHECKED_DAYS, MAX_MISS_DAYS, needsRecheck, nextStep, searchConsoleHint, type Baseline } from "./recheck";
+import { baselineFrom, bestLook, carryDeepPositions, MAX_NOT_CHECKED_DAYS, MAX_MISS_DAYS, MIN_RECHECKS_PER_RUN, needsRecheck, nextStep, recheckBudget, searchConsoleHint, worthAnotherLook, type Baseline } from "./recheck";
 
 const base = (b: Partial<Baseline> = {}): Baseline => ({ last: 5, best: 5, notCheckedDays: 0, ...b });
 const row = (date: string, position: number | null, notChecked = false) => ({ date, position, notChecked });
@@ -31,7 +31,7 @@ describe("needsRecheck", () => {
     expect(needsRecheck(null, base(), 20)).toBe(true);
   });
 
-  it("keeps rechecking a recently ranking keyword already recorded as missing", () => {
+  it("keeps doubting a recently ranking keyword already recorded as missing", () => {
     expect(needsRecheck(null, base({ last: null, best: 5 }), 20)).toBe(true);
   });
 
@@ -122,6 +122,37 @@ describe("bestLook", () => {
   });
 });
 
+describe("worthAnotherLook", () => {
+  it("pays for another look at a miss that's new today", () => {
+    expect(worthAnotherLook(null, base(), 20)).toBe(true);
+  });
+
+  it("doesn't pay again for a miss the day before already showed", () => {
+    // Recorded as not ranking, or not checked after every look missed.
+    expect(worthAnotherLook(null, base({ last: null, best: 5 }), 20)).toBe(false);
+    expect(worthAnotherLook(null, base({ notCheckedDays: 1 }), 20)).toBe(false);
+  });
+
+  it("leaves Search Console and early misses to their own limit", () => {
+    expect(worthAnotherLook(null, base({ last: null, best: 5, searchConsole: 4 }), 20)).toBe(true);
+    expect(worthAnotherLook(null, base({ last: null, best: null, earlyMiss: true }), 20)).toBe(true);
+  });
+
+  it("doesn't pay again for a fall the day before already recorded, but does for a new one", () => {
+    expect(worthAnotherLook(18, base({ last: 17, best: 5 }), 20)).toBe(false);
+    expect(worthAnotherLook(16, base({ last: 5, best: 5 }), 20)).toBe(true);
+    expect(worthAnotherLook(28, base({ last: 17, best: 5 }), 30)).toBe(true);
+  });
+});
+
+describe("recheckBudget", () => {
+  it("gives a small run its minimum and a large one a fifth of its keywords", () => {
+    expect(recheckBudget(5)).toBe(MIN_RECHECKS_PER_RUN);
+    expect(recheckBudget(54)).toBe(MIN_RECHECKS_PER_RUN + 1);
+    expect(recheckBudget(300)).toBe(60);
+  });
+});
+
 describe("nextStep", () => {
   const opts = { depth: 20, canRecheck: true };
 
@@ -170,6 +201,15 @@ describe("nextStep", () => {
   it("doesn't carry a last position beyond the check's depth", () => {
     const latest = look(null, "latest");
     expect(nextStep([look(null), look(null), latest], base({ last: 50, best: 5 }), opts)).toEqual({ kind: "store", look: latest });
+  });
+
+  it("marks a miss after a not-checked day not checked again on one look, without another", () => {
+    expect(nextStep([look(null)], base({ notCheckedDays: 1 }), opts)).toEqual({ kind: "not_checked" });
+  });
+
+  it("stores a fall the day before already recorded on one look", () => {
+    const l = look(18);
+    expect(nextStep([l], base({ last: 17, best: 5 }), opts)).toEqual({ kind: "store", look: l });
   });
 
   it("keeps a keyword already recorded as not ranking there, with nothing to carry", () => {

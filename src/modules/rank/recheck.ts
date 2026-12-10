@@ -10,6 +10,10 @@ export const RECENT_DAYS = 14;
 export const MAX_NOT_CHECKED_DAYS = 3;
 /** Days in a row a keyword with no position gets extra looks, so a real miss doesn't cost extra forever. */
 export const MAX_MISS_DAYS = 3;
+/** Extra looks one run may post however few keywords it has. */
+export const MIN_RECHECKS_PER_RUN = 10;
+/** Extra looks one run may post, as a share of its keywords. */
+export const RECHECK_SHARE = 0.2;
 
 export interface HistoryRow {
   date: string;
@@ -83,6 +87,31 @@ export function needsRecheck(position: number | null, b: Baseline, depth: number
   return b.best != null && b.last != null && position - b.best >= DROP_POSITIONS;
 }
 
+/**
+ * Whether a look `needsRecheck` doubts is worth paying for another. Not when the day before already
+ * showed the same thing: a miss after a day recorded as not ranking, or not checked because every
+ * look missed, or a position near a fall the day before already recorded. Each extra look repeats
+ * the same search, so looking again every day of the recent window paid for the same answer. Search
+ * Console and an early miss keep their own limit (`MAX_MISS_DAYS`).
+ */
+export function worthAnotherLook(position: number | null, b: Baseline, depth: number): boolean {
+  if (position == null) {
+    if ((b.searchConsole != null && b.searchConsole <= depth) || b.best == null) return true;
+    return b.last != null && b.notCheckedDays === 0;
+  }
+  const fellBefore = b.last != null && b.best != null && b.last - b.best >= DROP_POSITIONS && position - b.last < DROP_POSITIONS;
+  return !fellBefore;
+}
+
+/**
+ * Extra looks one run may post. When many keywords seem to fall at once the site has usually moved,
+ * and looking again at each of them repeats the same searches for the same answer; past this the
+ * rest settle on what was seen.
+ */
+export function recheckBudget(keywords: number): number {
+  return Math.max(MIN_RECHECKS_PER_RUN, Math.ceil(keywords * RECHECK_SHARE));
+}
+
 /** The look that found the keyword highest; on a tie, the latest. Null when none found it. */
 export function bestLook<L extends { position: number | null }>(looks: L[]): L | null {
   let best: L | null = null;
@@ -144,7 +173,7 @@ export function nextStep<L extends { position: number | null }>(looks: L[], b: B
   const best = bestLook(looks);
   const latest = looks[looks.length - 1];
   if (!needsRecheck(best?.position ?? null, b, opts.depth)) return { kind: "store", look: best ?? latest };
-  if (opts.canRecheck && looks.length < MAX_LOOKS) return { kind: "recheck" };
+  if (opts.canRecheck && looks.length < MAX_LOOKS && worthAnotherLook(best?.position ?? null, b, opts.depth)) return { kind: "recheck" };
   if (best) return { kind: "store", look: best };
   // A last position beyond this check's depth (a #50 from the sweep): the miss says nothing about it.
   if (b.last != null && b.last <= opts.depth && b.notCheckedDays < MAX_NOT_CHECKED_DAYS) return { kind: "not_checked" };

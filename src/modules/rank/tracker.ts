@@ -1,6 +1,6 @@
 // Rank checks on the DataForSEO Standard queue: post tasks, poll tasks_ready, store results.
 // Runs in the worker (jobs.ts) only. Pages read the tables through queries.ts.
-import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, type SQL, sql } from "drizzle-orm";
 import pLimit from "p-limit";
 import { db } from "@/db";
 import { projects } from "@/db/schema/core";
@@ -26,7 +26,7 @@ import { labsCost } from "@/modules/keywords/requests";
 import { isUniqueViolation } from "./db-errors";
 import { estimateCheckCost } from "./metrics";
 import { makeTag, parseSerp, parseTag, type ParsedSerp } from "./parse";
-import { baselineFrom, MAX_MISS_DAYS, missDays, nextStep, searchConsoleHint } from "./recheck";
+import { baselineFrom, MAX_MISS_DAYS, missDays, nextStep, recheckBudget, searchConsoleHint } from "./recheck";
 import { searchConsoleAverages } from "./search-console";
 import type { AdsVolumeResult, KeywordOverviewResult, SerpAdvancedResult, TasksReadyResult } from "./types";
 
@@ -381,16 +381,42 @@ async function settleKeyword(t: PolledTask, seen: ParsedSerp | null, canRecheck:
   return true;
 }
 
+/** Settles a keyword on the looks so far, with no more to come. */
+async function settleWithoutRecheck(t: PolledTask, seen: ParsedSerp): Promise<void> {
+  try {
+    await settleKeyword(t, seen, false);
+    await markTask(t.id, "done");
+  } catch (e) {
+    // Stays pending; a later pass fetches it again.
+    console.error(`[rank.poll] settling ${t.id}`, e);
+  }
+}
+
 /**
- * Posts another look at each keyword, one batch per run. A task stays pending until its recheck is
- * on record, so a crash in between only means fetching it again. A look that can't be posted (the
- * spending limit, an API error) settles the keyword on what has been seen.
+ * Posts another look at each keyword, one batch per run, up to the run's budget (`recheckBudget`).
+ * A task stays pending until its recheck is on record, so a crash in between only means fetching it
+ * again. A look past the budget, or one that can't be posted (the spending limit, an API error),
+ * settles the keyword on what has been seen.
  */
 async function postRechecks(items: { t: PolledTask; seen: ParsedSerp }[]): Promise<number> {
   const byRun = new Map<number, typeof items>();
   for (const item of items) byRun.set(item.t.runId, [...(byRun.get(item.t.runId) ?? []), item]);
   let posted = 0;
-  for (const [runId, list] of byRun) {
+  for (const [runId, all] of byRun) {
+    // A run's extra looks stop at its budget; a keyword already being looked at again goes first.
+    const runWorkspace = all[0].t.workspaceId;
+    const [run] = await db
+      .select({ keywords: rankRuns.tasksTotal })
+      .from(rankRuns)
+      .where(and(eq(rankRuns.id, runId), eq(rankRuns.workspaceId, runWorkspace)));
+    const [{ used }] = await db
+      .select({ used: sql<number>`count(*)::int` })
+      .from(rankTasks)
+      .where(and(eq(rankTasks.runId, runId), eq(rankTasks.workspaceId, runWorkspace), gt(rankTasks.attempt, 1)));
+    const room = Math.max(0, recheckBudget(run?.keywords ?? all.length) - used);
+    const ordered = [...all].sort((a, b) => b.t.attempt - a.t.attempt);
+    const list = ordered.slice(0, room);
+    for (const { t, seen } of ordered.slice(room)) await settleWithoutRecheck(t, seen);
     for (let i = 0; i < list.length; i += POST_BATCH) {
       const batch = list.slice(i, i + POST_BATCH);
       const { workspaceId, projectId, depth, aiOverview, source } = batch[0].t;
@@ -441,15 +467,7 @@ async function postRechecks(items: { t: PolledTask; seen: ParsedSerp }[]): Promi
       } catch (e) {
         console.error(`[rank.poll] recheck for run ${runId}`, e);
       }
-      for (const { t, seen } of unposted.values()) {
-        try {
-          await settleKeyword(t, seen, false);
-          await markTask(t.id, "done");
-        } catch (e) {
-          // Stays pending; a later pass fetches it again.
-          console.error(`[rank.poll] settling ${t.id}`, e);
-        }
-      }
+      for (const { t, seen } of unposted.values()) await settleWithoutRecheck(t, seen);
     }
   }
   return posted;
