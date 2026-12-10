@@ -176,8 +176,8 @@ export default function CardPreviewPage() {
             </div>
             <div className="panel p-4">
               <p className="mb-1 text-xs text-muted">what runs on its own: a paid plan, then Free</p>
-              <ScheduleList rows={scheduleRows(results("full"), "America/New_York", { searchConsole: true })} />
-              <ScheduleList rows={scheduleRows(results("full"), "America/New_York", { free: true })} />
+              <ScheduleList rows={scheduleRows(results("full"), "America/New_York", { searchConsole: true, now: FIXTURE_NOW })} />
+              <ScheduleList rows={scheduleRows(results("full"), "America/New_York", { free: true, now: FIXTURE_NOW })} />
             </div>
           </div>
         </section>
