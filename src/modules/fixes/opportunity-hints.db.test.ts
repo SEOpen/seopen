@@ -10,7 +10,7 @@ const ready = await testDb();
 
 const { db } = await import("@/db");
 const s = await import("@/db/schema");
-const { latestCrawlPages, opportunityHints } = await import("./opportunity-hints");
+const { focusWords, latestCrawlPages, missingWords, opportunityHints } = await import("./opportunity-hints");
 
 const brand = new Set(["fernhill"]);
 const page = "https://fernhill.example/services/boiler-repair";
@@ -52,6 +52,42 @@ describe("what to change on a page close to the top", () => {
 
   it("says nothing for a page the crawl didn't reach", () => {
     expect(hints("boiler service leeds", null)).toEqual([]);
+  });
+
+  it("reads a doer's word as the same word: a page about boiler repair covers a boiler repairer", () => {
+    expect(hints("boiler repairer leeds")).toEqual(["H1 is missing “leeds”"]);
+  });
+
+  it("never names a state code", () => {
+    expect(missingWords("boiler repair leeds wa", "Boiler repair in Leeds")).toEqual([]);
+    expect(missingWords("boiler service leeds wa", "Boiler repair in Leeds")).toEqual(["service"]);
+  });
+
+  it("names only the page's focus words when it's given them", () => {
+    expect(hints("boiler service leeds", crawled, { focus: new Set(["leed"]) })).toEqual(["H1 is missing “leeds”"]);
+    expect(hints("boiler service leeds", crawled, { focus: new Set() })).toEqual([]);
+  });
+});
+
+describe("the words one page is told to add", () => {
+  const pages = new Map([[page, crawled]]);
+  const row = (query: string, impressions: number) => ({ query, page, impressions });
+
+  it("keeps the words missing for two or more searches, by impressions, at most two", () => {
+    const focus = focusWords(
+      [row("boiler service leeds", 400), row("emergency boiler service", 300), row("boiler repair company", 200), row("boiler repair companies leeds", 150), row("boiler repair expert", 900), row("cheap boiler repair", 100), row("cheap boiler repairs", 90)],
+      pages,
+      brand,
+    );
+    // "service" (700) and "leeds" (550, missing from the H1 only) lead "company" (350, both spellings) and "cheap"
+    // (190); "expert" and "emergency" are one search each, however big.
+    expect([...(focus.get(page) ?? [])]).toEqual(["service", "leed"]);
+  });
+
+  it("leaves out brand searches, other tools' rank checks and pages the crawl didn't reach", () => {
+    const focus = focusWords([row("fernhill boiler service", 500), row("fernhill boiler service leeds", 500), { query: "boiler service", page: "https://fernhill.example/other", impressions: 900 }], pages, brand);
+    expect([...(focus.get(page) ?? [])]).toEqual([]);
+    expect(focus.has("https://fernhill.example/other")).toBe(false);
   });
 });
 
