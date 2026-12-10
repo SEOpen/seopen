@@ -25,9 +25,9 @@ An open-source SEO tool you can run yourself: keyword research, domain analysis,
 | `/local` | Where a Google Maps listing ranks across a 3×3, 5×5 or 7×7 grid around it, per keyword, weekly or on demand | DataForSEO SERP (Google Maps) |
 | `/audit` | Site audit crawls, issues by severity, health score, crawl compare | DataForSEO On-Page |
 | `/backlinks` | Referring domains, links, anchors, link gap, toxic links | DataForSEO Backlinks |
-| `/gsc`, `/ga4` | Search Console and Analytics (GA4, PostHog, Plausible or Umami), synced daily so history outlasts Google's 16 months | Google APIs, PostHog, Plausible, Umami |
-| `/ai` | Tracked prompts in ChatGPT, Gemini, Claude and Perplexity: mentions, citations, share of voice, cited sources, AI Overviews | DataForSEO AI Optimization |
-| `/fixes` | What to fix on each site, a check that each fix is on the live page, and its clicks before and after | Stored data, Search Console |
+| `/gsc`, `/ga4` | Search Console, with its AI Overview and AI Mode clicks and impressions, and Analytics (GA4, PostHog, Plausible or Umami), synced daily so history outlasts Google's 16 months | Google APIs, PostHog, Plausible, Umami |
+| `/ai` | Tracked prompts in ChatGPT, Gemini, Claude and Perplexity: mentions, citations, share of voice, cited sources, AI Overviews. Search Console's clicks and impressions from Google's AI Overviews and AI Mode | DataForSEO AI Optimization, Search Console |
+| `/fixes` | What to fix on each site, a check that each fix is on the live page, and its clicks before and after, plus Google AI Overview and AI Mode clicks and impressions | Stored data, Search Console |
 | `/agents` | MCP keys, so an AI agent can read your projects and, if you allow it, record fixes | Stored data only |
 | `/admin` | Spend caps, spend by module, the API ledger and background jobs | Stored data only |
 
