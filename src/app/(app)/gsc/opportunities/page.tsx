@@ -13,7 +13,7 @@ import { GscTable } from "@/modules/google/ui/gsc-table";
 import { hrefWith, PeriodControls } from "@/modules/google/ui/period";
 import { GscTabs } from "@/modules/google/ui/status";
 import { brandTerms } from "@/modules/fixes/coverage";
-import { latestCrawlPages, opportunityHints } from "@/modules/fixes/opportunity-hints";
+import { FOCUS_WORDS, focusWords, latestCrawlPages, opportunityHints } from "@/modules/fixes/opportunity-hints";
 
 export const metadata = { title: "Opportunities · Search Console" };
 
@@ -55,8 +55,10 @@ export default async function OpportunitiesPage({ searchParams }: PageProps<"/gs
   const hintPages = byPage ? closePages.map((p) => p.page) : striking.map((r) => bestPage.get(r.key)).filter((p): p is string => !!p);
   const [crawl, timeZone] = await Promise.all([latestCrawlPages(projectScope(project), hintPages), workspaceTimeZone(projectScope(project))]);
   const brand = brandTerms(project.domain);
+  // By query, one page can be the best page for dozens of searches: each names only that page's focus words.
+  const focus = !byPage && crawl ? focusWords(striking.map((r) => ({ query: r.key, page: bestPage.get(r.key), impressions: r.impressions })), crawl.pages, brand) : null;
   const hintFor = (query: string, page: string | undefined, best: string | undefined) =>
-    !page || !crawl ? "" : opportunityHints({ query, page, bestPage: best, crawl: crawl.pages.get(page) ?? null, medianLinksIn: crawl.medianLinksIn, brand }).join("; ");
+    !page || !crawl ? "" : opportunityHints({ query, page, bestPage: best, crawl: crawl.pages.get(page) ?? null, medianLinksIn: crawl.medianLinksIn, brand, focus: focus ? (focus.get(page) ?? new Set()) : undefined }).join("; ");
   const crawlNote = crawl
     ? ` What to change is what the site audit crawl${crawl.at ? ` of ${formatDate(crawl.at, timeZone)}` : ""} found on the page; Refresh this page reads the live one.`
     : " Run a site audit to see what to change on each page.";
@@ -136,7 +138,7 @@ export default async function OpportunitiesPage({ searchParams }: PageProps<"/gs
           actions={strikingControls}
           description={
             <>
-              <p>{`Queries at average position ${positions.min}–${positions.max} with real impressions. A small ranking gain moves them onto page one or into the top few results. ${span}.${shownNote(counts.striking, "with the most impressions")}${hasPage(striking) ? crawlNote : ""}`}</p>
+              <p>{`Queries at average position ${positions.min}–${positions.max} with real impressions. A small ranking gain moves them onto page one or into the top few results. ${span}.${shownNote(counts.striking, "with the most impressions")}${hasPage(striking) ? `${crawlNote}${crawl ? ` A page is asked for at most ${FOCUS_WORDS} words for its title or H1: the ones its searches here miss most, by impressions.` : ""}` : ""}`}</p>
               {noisy && <p className="mt-1 text-warn">{noisy}</p>}
             </>
           }

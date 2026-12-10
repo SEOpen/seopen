@@ -1,8 +1,9 @@
 /**
  * What to change on a page that's close to the top, for Search Console Opportunities. Read from the
  * newest finished crawl only, never the live page: the list has up to 200 rows. The rules are the
- * "Refresh this page" panel's (refresh.ts, coverage.ts), so the two never disagree on the same crawl;
- * the panel reads the live page and stays the detailed view.
+ * "Refresh this page" panel's (refresh.ts, coverage.ts), so the two never disagree on the same crawl,
+ * except that a hint names fewer words: no state codes, and in the By query list only the
+ * page's focus words (`focusWords`). The panel reads the live page and stays the detailed view.
  */
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -11,7 +12,7 @@ import { THIN_CONTENT_WORDS } from "@/modules/audit/issues";
 import { isLikelyBotQuery } from "@/modules/google/bot-queries";
 import type { ProjectScope } from "@/lib/workspace";
 import { shortOnPurpose } from "./catalog";
-import { coverage, fewLinksIn, isBrandSearch, termSet } from "./coverage";
+import { coverage, fewLinksIn, isBrandSearch, stem, termSet } from "./coverage";
 import { pageVariants } from "./measure";
 
 export interface CrawlPage {
@@ -74,28 +75,84 @@ const pathOf = (url: string) => {
 };
 const samePage = (a: string, b: string) => pageVariants(a).includes(b);
 
+/** US state and DC postal codes. */
+const STATE_CODES = new Set(
+  (
+    "al ak az ar ca co ct de dc fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy"
+  ).split(" "),
+);
+
+/**
+ * The search's words a title or H1 lacks, as typed. A state code is never one of them: a search can't
+ * tell a city from any other word before it, and "SC" adds little to a heading that names the place.
+ */
+export function missingWords(query: string, text: string): string[] {
+  const c = coverage(query, termSet(text));
+  return c.label === "covered" ? [] : c.absent.filter((w) => !STATE_CODES.has(w));
+}
+
+/** The most words one page is told to add, across all its searches. */
+export const FOCUS_WORDS = 2;
+
+/**
+ * For each page, the words worth adding to its title or H1: missing for at least two of the listed
+ * searches Google shows it for, ranked by those searches' impressions, at most FOCUS_WORDS. Without it, a
+ * page with many close searches is told to add a different word for each ("agency", "firm", "expert"),
+ * and following them all would stuff one heading. Keyed by stem, so "company" and "companies" count as one.
+ * Brand searches and other tools' rank checks don't count.
+ */
+export function focusWords(rows: { query: string; page: string | undefined; impressions: number }[], pages: Map<string, CrawlPage>, brand: Set<string>): Map<string, Set<string>> {
+  const tally = new Map<string, Map<string, { impressions: number; searches: number }>>();
+  for (const { query, page, impressions } of rows) {
+    const crawl = page ? pages.get(page) : undefined;
+    if (!page || !crawl || isLikelyBotQuery(query) || isBrandSearch(query, brand)) continue;
+    const missing = new Set([...(crawl.title ? missingWords(query, crawl.title) : []), ...(crawl.h1 ? missingWords(query, crawl.h1) : [])].map(stem));
+    const forPage = tally.get(page) ?? new Map<string, { impressions: number; searches: number }>();
+    for (const w of missing) {
+      const t = forPage.get(w) ?? { impressions: 0, searches: 0 };
+      t.impressions += impressions;
+      t.searches += 1;
+      forPage.set(w, t);
+    }
+    tally.set(page, forPage);
+  }
+  const out = new Map<string, Set<string>>();
+  for (const [page, forPage] of tally) {
+    const kept = [...forPage]
+      .filter(([, t]) => t.searches >= 2)
+      .sort((a, b) => b[1].impressions - a[1].impressions || a[0].localeCompare(b[0]))
+      .slice(0, FOCUS_WORDS)
+      .map(([w]) => w);
+    out.set(page, new Set(kept));
+  }
+  return out;
+}
+
 /**
  * Pure: short things to change for one page and the search it's closest on, each what the crawl
  * found. Empty when the crawl didn't reach the page or found nothing to flag.
  * - Another page of the site gets more impressions for the search: that's the one to work on, so
  *   nothing is said about this page's title.
  * - A brand search or another tool's rank check gets no title or H1 hint: there's nothing to add.
+ * - With `focus` (the page's `focusWords`), only those words are named, so every search of one page
+ *   asks for the same few words.
  */
-export function opportunityHints(input: { query: string; page: string; bestPage?: string | null; crawl: CrawlPage | null; medianLinksIn: number | null; brand: Set<string> }): string[] {
+export function opportunityHints(input: { query: string; page: string; bestPage?: string | null; crawl: CrawlPage | null; medianLinksIn: number | null; brand: Set<string>; focus?: Set<string> }): string[] {
   const { query, page, bestPage, crawl } = input;
   if (bestPage && !samePage(bestPage, page)) return [`Google shows ${pathOf(bestPage)} more for ${quoted(query)}: work on that page, or link to it from this one`];
   if (!crawl) return [];
   const out: string[] = [];
   if (!isLikelyBotQuery(query) && !isBrandSearch(query, input.brand)) {
+    const named = (text: string) => missingWords(query, text).filter((w) => !input.focus || input.focus.has(stem(w)));
     if (!crawl.title) out.push("No title");
     else {
-      const c = coverage(query, termSet(crawl.title));
-      if (c.label !== "covered" && c.absent.length) out.push(`Title is missing ${c.absent.map(quoted).join(", ")}`);
+      const absent = named(crawl.title);
+      if (absent.length) out.push(`Title is missing ${absent.map(quoted).join(", ")}`);
     }
     if (!crawl.h1) out.push("No H1");
     else {
-      const c = coverage(query, termSet(crawl.h1));
-      if (c.label !== "covered" && c.absent.length) out.push(`H1 is missing ${c.absent.map(quoted).join(", ")}`);
+      const absent = named(crawl.h1);
+      if (absent.length) out.push(`H1 is missing ${absent.map(quoted).join(", ")}`);
     }
   }
   if (fewLinksIn(crawl.linksIn, input.medianLinksIn)) out.push(`Only ${crawl.linksIn} internal ${crawl.linksIn === 1 ? "link" : "links"} in`);

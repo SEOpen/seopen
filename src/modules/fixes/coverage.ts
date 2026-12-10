@@ -25,7 +25,8 @@ const VOWEL = /[aeiouy]/;
 
 /**
  * A rough stem: plurals and common verb endings cut, so a page that says "repairs" covers "repair" and
- * "repairing". Crude on purpose: the same cut runs on the page and the search, so it only has to agree with itself.
+ * "repairing", and a doer's "-er" too, so "web design" covers "web designer" and "rank tracking" covers "rank
+ * tracker". Crude on purpose: the same cut runs on the page and the search, so it only has to agree with itself.
  */
 export function stem(word: string): string {
   let w = word;
@@ -41,6 +42,12 @@ export function stem(word: string): string {
     // "running" → "runn" → "run"; "repaired" → "repair".
     w = /([b-df-hj-np-tv-z])\1$/.test(base) && !/(?:ll|ss|zz)$/.test(base) ? base.slice(0, -1) : base;
     break;
+  }
+  // "designer" → "design", "checker" → "check". A short base ("water", "order", "user") keeps its "-er",
+  // and so does one ending in e, so "engineer" doesn't read as "engine".
+  if (w.endsWith("er") && !w.endsWith("eer")) {
+    const base = w.slice(0, -2);
+    if (base.length >= 4 && VOWEL.test(base) && !base.endsWith("e")) w = base;
   }
   return w;
 }

@@ -16,6 +16,14 @@ describe("stem", () => {
     ["string", "string"],
     ["need", "need"],
     ["gas", "gas"],
+    ["designer", "design"],
+    ["designers", "design"],
+    ["checker", "check"],
+    ["tracker", "track"],
+    ["water", "water"],
+    ["order", "order"],
+    ["user", "user"],
+    ["engineer", "engineer"],
   ])("%s → %s", (word, out) => expect(stem(word)).toBe(out));
 });
 
