@@ -93,7 +93,7 @@ function PlanMark({ text }: { text?: string }) {
 const rowTitle = (item: NavGroup["items"][number]) => (item.badge ? `${item.label} (${item.badge})` : item.label);
 
 /**
- * Folding, on a short window only (`short:`, under 900px tall from md up): a group's heading becomes a
+ * Folding, on a short window only (`short:`, one too short to show every row, from md up): a group's heading becomes a
  * button and a closed group shows no rows, so the whole column fits without scrolling. `open` is the
  * groups showing; the group with the current page is always one of them. On a taller window, on the
  * rail and in the phone drawer every group shows and the heading is plain text.
