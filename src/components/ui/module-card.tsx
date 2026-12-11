@@ -78,7 +78,7 @@
  *   ga4        Analytics             /analytics               no Analytics data yet          /analytics
  *   rank       Rankings              /rank              no tracked keywords yet        /rank
  *   local      Local SEO             /local             no Google Maps listing tracked yet  /local
- *   domains    Domain analysis       /domains           no domain snapshot yet         /domains
+ *   domains    Domain research       /domains           no domain snapshot yet         /domains
  *   audit      Site audit            /audit             no crawl yet                   /audit
  *   fixes      Fixes                 /fixes             nothing found to fix yet       /fixes
  *   backlinks  Backlinks             /backlinks         no backlink snapshot yet       /backlinks

@@ -18,7 +18,7 @@ interface SnapshotKpis {
 export interface DomainsDashboardData {
   domain: string;
   latest: SnapshotKpis & { trafficValue: number };
-  /** The month before the latest reading, from the monthly history Domain analysis compares with. Null when no history is stored. */
+  /** The month before the latest reading, from the monthly history Domain research compares with. Null when no history is stored. */
   previous: (Omit<SnapshotKpis, "date"> & { /** "YYYY-MM". */ month: string }) | null;
   /** Monthly estimated traffic, oldest first; months are "YYYY-MM". */
   history: { month: string; traffic: number }[];
@@ -26,7 +26,7 @@ export interface DomainsDashboardData {
 
 /**
  * Organic KPIs from the last stored snapshots of the project's domain. Database reads only. The
- * comparison is against the monthly history, as on Domain analysis, so the two pages agree. Two
+ * comparison is against the monthly history, as on Domain research, so the two pages agree. Two
  * snapshots aren't comparable: a total read on one day can differ from the next read without any move.
  */
 async function load(project: Project): Promise<DomainsDashboardData | null> {
@@ -35,7 +35,7 @@ async function load(project: Project): Promise<DomainsDashboardData | null> {
   if (!latest) return null;
   // History is only stored when it was loaded; take the newest snapshot that has it.
   const history = snaps.find((s) => s.history?.length)?.history ?? [];
-  // The day it was looked up in the workspace's zone, as Domain analysis's "Looked up" says it. The stored date is a UTC key.
+  // The day it was looked up in the workspace's zone, as Domain research's "Looked up" says it. The stored date is a UTC key.
   const timeZone = await workspaceTimeZone(project);
   const earlier = monthBefore(history, latest.createdAt);
   return {
