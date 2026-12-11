@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
+import { ButtonLink } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { CheckFailureCallout } from "@/components/ui/check-failure-callout";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -8,7 +9,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
 import { PlanFeature, PlanFeatureCard } from "@/components/ui/plan-feature";
+import { RunPanel } from "@/components/ui/run-panel";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { docsHelpHref } from "@/components/ui/tab-href";
 import { checkGate } from "@/lib/billing/check-gate";
 import { isFree, showsDollarCosts } from "@/lib/billing/gates";
@@ -17,14 +20,15 @@ import { formatDateTimeZoned, formatShortDate } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
-import { comparedStats, LIST_WAITING, localFigures, localSentence, rankDelta, type KeywordReading } from "@/modules/local/brief";
+import { readLocalChecks } from "@/modules/local/activity";
+import { comparedStats, LIST_WAITING, listSchedule, localFigures, localSentence, rankDelta, type KeywordReading } from "@/modules/local/brief";
 import { FindListingForm } from "@/modules/local/components/forms";
 import { BusinessesTable, type BusinessRow } from "@/modules/local/components/tables";
 import { localFailure } from "@/modules/local/failure";
 import { gridLabel } from "@/modules/local/grid";
 import { addStats, avgRank, EMPTY_STATS, foundLabel, rankChange, top3Share } from "@/modules/local/metrics";
 import { checkStats, latestPair, listBusinesses, listChecks, listKeywords } from "@/modules/local/queries";
-import type { LocalCheck } from "@/modules/local/tracker";
+import { CHECK_EVERY_DAYS, type LocalCheck } from "@/modules/local/tracker";
 
 export const metadata = { title: "Local SEO" };
 
@@ -100,14 +104,29 @@ export default async function LocalPage() {
     <>
       <PageHeader
         title="Local SEO"
-        description={
-          <>
-            Where your Google Maps listing ranks across a grid of points around it, on a phone, for the searches you choose.
-            {at && ` ${failing.length ? "Last good check" : "Last check"} ${formatDateTimeZoned(at, timeZone)}.`}
-          </>
-        }
+        description="Where your Google Maps listing ranks across a grid of points around it, on a phone, for the searches you choose."
         helpHref={docsHelpHref("/local")}
+        actions={
+          // The form is the last block of the page, so the header says where it is. With no business yet it is already at the top.
+          businesses.length > 0 && !free ? (
+            <ButtonLink href="#add-business" variant="secondary">
+              Add a business
+            </ButtonLink>
+          ) : undefined
+        }
       />
+      {businesses.length > 0 && (
+        <StatusLine
+          items={[
+            "Google Maps",
+            `${businesses.length} ${businesses.length === 1 ? "business" : "businesses"}`,
+            at ? `${failing.length ? "Last good check" : "Last check"} ${formatDateTimeZoned(at, timeZone)}` : "Not checked yet",
+            listSchedule(businesses.filter((b) => b.scheduled).length, businesses.length, CHECK_EVERY_DAYS),
+          ]}
+        />
+      )}
+      {/* Read from the checks this page loaded, by the rule the project home uses. Each row opens the business it is for. */}
+      <RunPanel runs={readLocalChecks(businesses, checks, new Date())} now={new Date()} />
       <FailedChecks failing={failing} timeZone={timeZone} />
       {!businesses.length && free ? (
         <PlanFeature module="local" />
@@ -124,10 +143,11 @@ export default async function LocalPage() {
           <Briefing sentence={at ? localSentence({ rows: readings, at, previousAt, timeZone, newerFailed: failing.length > 0 }) : failing.length ? noResultsBecause(failing.find((f) => !f.failure.stuck)?.failure ?? failing[0].failure) : LIST_WAITING}>
             {figures.length > 0 ? figures.map((f) => <FigureView key={f.id} data={f} />) : null}
           </Briefing>
-          <Section title="Businesses" description={`The ${failing.length ? "last good" : "latest"} check of each, across all its keywords.`}>
+          <Section title="Businesses" description={`The ${failing.length ? "last good" : "latest"} check of each, across all its keywords. Open a business for its map, keywords and history.`}>
             <BusinessesTable rows={rows} />
           </Section>
-          <div className="mt-8 max-w-2xl">{free ? <PlanFeatureCard title="Add a business" module="local" /> : <AddBusiness projectId={project.id} showUsd={showUsd} />}</div>
+          {/* Configuration last. The header's Add a business lands here. */}
+          <div id="add-business" className="mt-8 max-w-2xl scroll-mt-6">{free ? <PlanFeatureCard title="Add a business" module="local" /> : <AddBusiness projectId={project.id} showUsd={showUsd} />}</div>
         </>
       )}
     </>

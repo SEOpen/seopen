@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Callout } from "@/components/ui/callout";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { HeaderMessage } from "@/components/ui/header-message";
 import { SpendConfirm } from "@/components/ui/spend-confirm";
 import { formatUsd } from "@/lib/format";
@@ -10,8 +11,9 @@ import { checkNow, type ActionState } from "../actions";
 const keywordCount = (n: number) => `${n} keyword${n === 1 ? "" : "s"}`;
 
 /**
- * "Check now" and "Deep check" in one form, so a pending submit disables both. With no results yet,
- * Check now is what the page is for and runs on one click; after that both ask first. The server
+ * "Check now" and "Deep check" in one form, so a pending submit disables both. Check now is the
+ * page's primary action and Deep check the quiet one beside it. With no results yet, Check now is
+ * what the page is for and runs on one click; after that both ask first. The server
  * refuses a second run while one is in flight and says so here. The costs are upper bounds, every
  * keyword rechecked twice; a null cost hides them (plan-covered checks outside the owner's workspace).
  * `refused`: why the plan or the workspace won't run a check. Both buttons are off, with it as their title.
@@ -55,19 +57,28 @@ export function CheckNowForm({
         >
           Deep check{upTo(deepUsd)}
         </SpendConfirm>
-        <SpendConfirm
-          name="mode"
-          value="quick"
-          first={!hasResults}
-          disabled={busy || !!refused}
-          pending={pending}
-          confirmLabel="Run check"
-          question={`Look up ${keywordCount(keywords)} in the top ${dailyDepth} results${costing(quickUsd)}?`}
-          title={refused ?? `Look up ${keywordCount(keywords)} now in the top ${dailyDepth} results. ${again}`}
-        >
-          {pending ? "Starting…" : "Check now"}
-          {!pending && upTo(quickUsd)}
-        </SpendConfirm>
+        {hasResults ? (
+          // The page's one primary action. It still asks first: only its look differs from `SpendConfirm`'s.
+          <ConfirmSubmit
+            variant="primary"
+            size="md"
+            name="mode"
+            value="quick"
+            disabled={busy || !!refused}
+            pending={pending}
+            confirmLabel="Run check"
+            question={`Look up ${keywordCount(keywords)} in the top ${dailyDepth} results${costing(quickUsd)}?`}
+            title={refused ?? `Look up ${keywordCount(keywords)} now in the top ${dailyDepth} results. ${again}`}
+          >
+            {pending ? "Starting…" : "Check now"}
+            {!pending && upTo(quickUsd)}
+          </ConfirmSubmit>
+        ) : (
+          <SpendConfirm name="mode" value="quick" first disabled={busy || !!refused} pending={pending} confirmLabel="Run check" question={`Look up ${keywordCount(keywords)} in the top ${dailyDepth} results${costing(quickUsd)}?`} title={refused ?? `Look up ${keywordCount(keywords)} now in the top ${dailyDepth} results. ${again}`}>
+            {pending ? "Starting…" : "Check now"}
+            {!pending && upTo(quickUsd)}
+          </SpendConfirm>
+        )}
       </div>
       {state.error && (
         <HeaderMessage>
