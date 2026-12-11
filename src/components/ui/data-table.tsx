@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Delta, Digits } from "@/components/ui/delta";
 import { Input } from "@/components/ui/input";
+import { MetricHelp } from "@/components/ui/metric-help";
 import { csvCell } from "@/lib/csv";
 import { formatDate, formatDateTime, formatNumber, formatPct, formatTimestamp, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -31,7 +32,8 @@ type Row = Record<string, unknown>;
 export interface ColumnSpec {
   key: string;
   label: string;
-  format?: "text" | "number" | "usd" | "pct" | "date" | "datetime" | "position" | "url" | "link" | "badge" | "delta";
+  /** "bar" is a 0 to 100 score: the number with a quiet track beside it, which reads faster down a column than the number alone. */
+  format?: "text" | "number" | "usd" | "pct" | "date" | "datetime" | "position" | "url" | "link" | "badge" | "delta" | "bar";
   /** For format "link": href template with {field} placeholders, e.g. "/keywords?q={keyword}". */
   href?: string;
   /** For format "url": a field holding the text to show in place of the address, when the address says nothing. */
@@ -44,6 +46,8 @@ export interface ColumnSpec {
   sortable?: boolean;
   /** A preformatted date or number in a text column: sets it as data. */
   data?: boolean;
+  /** What the column measures, in a sentence or two, behind a button beside its head. Use it where a `title` hover was the only explanation. */
+  help?: string;
 }
 
 function fillTemplate(template: string, row: Row) {
@@ -63,6 +67,19 @@ function renderCell(spec: ColumnSpec, row: Row, timeZone: string): ReactNode {
       return <span className="data">{formatDate(v as string, timeZone)}</span>;
     case "datetime":
       return <span className="data">{formatDateTime(v as string, timeZone)}</span>;
+    case "bar": {
+      if (v == null) return <span className="text-muted">–</span>;
+      const n = Math.min(100, Math.max(0, Number(v)));
+      return (
+        // Neutral: a score is a reading, not a number that moved, so the track takes no direction colour.
+        <span className="inline-flex items-center justify-end gap-2">
+          <span aria-hidden className="h-1 w-10 overflow-hidden rounded-sm bg-surface-2">
+            <span className="block h-full rounded-sm bg-secondary" style={{ width: `${n}%` }} />
+          </span>
+          <span className="data w-6 text-right">{formatNumber(Number(v))}</span>
+        </span>
+      );
+    }
     case "position":
       return v == null ? <span className="text-muted">–</span> : <span className="data">{String(v)}</span>;
     case "url": {
@@ -126,7 +143,7 @@ function download(filename: string, content: string) {
 /** A shorter table is read at a glance, so it gets no filter box. */
 const FILTER_FROM = 8;
 
-const NUMERIC = new Set(["number", "usd", "pct", "position", "delta"]);
+const NUMERIC = new Set(["number", "usd", "pct", "position", "delta", "bar"]);
 
 export function DataTable({
   columns,
@@ -157,7 +174,7 @@ export function DataTable({
         enableSorting: c.sortable !== false,
         sortUndefined: "last",
         cell: ({ row }) => renderCell(c, row.original, timeZone),
-        meta: { align: c.align ?? (NUMERIC.has(c.format ?? "") ? "right" : "left"), width: c.width, className: c.data ? "data" : undefined },
+        meta: { align: c.align ?? (NUMERIC.has(c.format ?? "") ? "right" : "left"), width: c.width, className: c.data ? "data" : undefined, help: c.help, label: c.label },
       })),
     [columns, timeZone],
   );
@@ -241,7 +258,7 @@ export function DataTableCore<T extends Row>({
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id}>
                 {hg.headers.map((h) => {
-                  const meta = h.column.columnDef.meta as { align?: string; width?: number; className?: string } | undefined;
+                  const meta = h.column.columnDef.meta as { align?: string; width?: number; className?: string; help?: string; label?: string } | undefined;
                   const sorted = h.column.getIsSorted();
                   return (
                     <th
@@ -262,6 +279,12 @@ export function DataTableCore<T extends Row>({
                         </button>
                       ) : (
                         flexRender(h.column.columnDef.header, h.getContext())
+                      )}
+                      {/* Beside the head, not inside its sort button: a button can't hold a button. */}
+                      {meta?.help && (
+                        <MetricHelp label={meta.label ?? "this column"} className={meta.align === "right" ? "mr-0 ml-1.5" : "ml-1.5"}>
+                          {meta.help}
+                        </MetricHelp>
                       )}
                     </th>
                   );

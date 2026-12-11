@@ -6,11 +6,130 @@ export function TabsPlaceholder() {
 }
 
 /**
- * The shape of every page while it loads: title, tabs on a module with them, sentence, figures, a table.
- * Still, no shimmer. `header` off for a boundary inside a page whose title is already showing. A Suspense
- * fallback can't read the pathname, which suspends, so a module with tabs asks for them in its own loading.tsx.
+ * What a page is shaped like, so its skeleton holds the place of what will load:
+ *   report    a sentence, figures, then a table (most module pages).
+ *   table     a toolbar and rows, with no figures (lists: saved lists, briefs, alerts, teardowns).
+ *   form      titled cards of fields (settings, new project, guided setup).
+ *   research  a search bar, then what a lookup shows (a lookup page before it has run).
+ *   home      three titled sections, as the project home.
  */
-export function PageSkeleton({ label = "Loading", header = true, tabs = false }: { label?: string; header?: boolean; tabs?: boolean }) {
+export type PageShape = "report" | "table" | "form" | "research" | "home";
+
+function Rows({ n = 6 }: { n?: number }) {
+  return (
+    <div className="flex flex-col divide-y divide-line-soft">
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="flex items-center justify-between gap-6 py-3">
+          <div className={`h-4 w-64 max-w-[60%] ${bar}`} />
+          <div className={`h-4 w-16 ${bar}`} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Figures() {
+  return (
+    <div className="figure-strip mt-4">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i}>
+          <div className={`h-4 w-20 ${bar}`} />
+          <div className={`mt-2 h-[31px] w-24 ${bar}`} />
+          <div className={`mt-1.5 h-[18px] w-28 max-w-full ${bar}`} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Body({ shape }: { shape: PageShape }) {
+  if (shape === "table") {
+    return (
+      <>
+        <div className="flex items-center justify-between gap-4">
+          <div className={`h-8 w-56 max-w-[60%] ${bar}`} />
+          <div className={`h-8 w-24 ${bar}`} />
+        </div>
+        <div className="mt-4">
+          <Rows n={8} />
+        </div>
+      </>
+    );
+  }
+  if (shape === "form") {
+    return (
+      <div className="flex max-w-2xl flex-col gap-4">
+        {[0, 1].map((card) => (
+          <div key={card} className="panel px-4 py-4">
+            <div className={`h-5 w-40 ${bar}`} />
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="mt-4">
+                <div className={`h-4 w-28 ${bar}`} />
+                <div className={`mt-2 h-[38px] w-full ${bar}`} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (shape === "research") {
+    return (
+      <>
+        <div className="flex max-w-3xl gap-2">
+          <div className={`h-[38px] flex-1 ${bar}`} />
+          <div className={`h-[38px] w-28 ${bar}`} />
+        </div>
+        <div className="mt-6 grid gap-6 @3xl/main:grid-cols-2">
+          {[0, 1].map((col) => (
+            <div key={col}>
+              <div className={`h-5 w-44 ${bar}`} />
+              <div className="mt-3">
+                <Rows n={3} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  }
+  if (shape === "home") {
+    return (
+      <>
+        {[0, 1].map((s) => (
+          <div key={s} className={s ? "mt-8" : undefined}>
+            <div className={`h-5 w-40 ${bar}`} />
+            <div className="mt-3">
+              <Rows n={3} />
+            </div>
+          </div>
+        ))}
+        <div className="mt-8">
+          <div className={`h-5 w-32 ${bar}`} />
+          <div className={`mt-3 h-[26px] w-[32rem] max-w-full ${bar}`} />
+          <Figures />
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className={`h-[26px] w-[32rem] max-w-full ${bar}`} />
+      <Figures />
+      <div className="mt-6">
+        <Rows />
+      </div>
+    </>
+  );
+}
+
+/**
+ * A page while it loads, in the shape of what is coming: title, tabs on a module with them, then the
+ * body for its `shape`. Still, no shimmer. `header` off for a boundary inside a page whose title is
+ * already showing. A Suspense fallback can't read the pathname, which suspends, so a module with tabs
+ * asks for them in its own loading.tsx.
+ */
+export function PageSkeleton({ label = "Loading", header = true, tabs = false, shape = "report" }: { label?: string; header?: boolean; tabs?: boolean; shape?: PageShape }) {
   return (
     <div role="status" aria-label={label}>
       {header && (
@@ -20,24 +139,7 @@ export function PageSkeleton({ label = "Loading", header = true, tabs = false }:
         </div>
       )}
       {tabs && <TabsPlaceholder />}
-      <div className={`h-[26px] w-[32rem] max-w-full ${bar}`} />
-      <div className="figure-strip mt-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i}>
-            <div className={`h-4 w-20 ${bar}`} />
-            <div className={`mt-2 h-[31px] w-24 ${bar}`} />
-            <div className={`mt-1.5 h-[18px] w-28 max-w-full ${bar}`} />
-          </div>
-        ))}
-      </div>
-      <div className="mt-6 flex flex-col divide-y divide-line-soft">
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <div key={i} className="flex items-center justify-between gap-6 py-3">
-            <div className={`h-4 w-64 max-w-[60%] ${bar}`} />
-            <div className={`h-4 w-16 ${bar}`} />
-          </div>
-        ))}
-      </div>
+      <Body shape={shape} />
     </div>
   );
 }
