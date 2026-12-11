@@ -27,7 +27,7 @@ export function ClicksPanel({ history, headingAs: Heading = "h2" }: { history: C
   const last = current[current.length - 1];
 
   return (
-    <section aria-labelledby="panel-clicks" className="flex min-w-0 flex-col">
+    <section aria-labelledby="panel-clicks" className="flex min-w-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <Heading id="panel-clicks" className="text-[15px] font-medium">
           Clicks from Google
