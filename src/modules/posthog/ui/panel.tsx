@@ -10,6 +10,7 @@ import type { Project } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone, workspaceScope } from "@/lib/workspace/current";
 import { ActionForm } from "@/components/ui/action-form";
+import { ConnectionsLink } from "@/modules/analytics-source/ui/connections-link";
 import { disconnectPosthog, setPosthogProject } from "../actions";
 import { fixtureMode, getPosthogAccount, type PosthogAccount } from "../account";
 import { oauthAvailable } from "../oauth";
@@ -73,8 +74,9 @@ function ConnectButtons({ again }: { again?: boolean }) {
 }
 
 /**
- * What the page says about PostHog before its numbers, since the panel sits at the end of the page.
- * `sp` carries ?posthog_connected=1 or ?posthog_error= from the callback.
+ * What the Analytics page says about PostHog before its numbers. The panel itself is in Settings > Connections,
+ * so each notice links there. `sp` carries ?posthog_connected=1 or ?posthog_error= from the callback, which
+ * sends the browser back to Analytics.
  */
 export function PosthogNotices({ project, connection, sp }: { project: Project; connection: PosthogConnection; sp: Record<string, string | string[] | undefined> }) {
   const err = typeof sp.posthog_error === "string" ? sp.posthog_error : null;
@@ -85,16 +87,18 @@ export function PosthogNotices({ project, connection, sp }: { project: Project; 
     <div className="mb-4 flex flex-col gap-3">
       {err && (
         <Callout tone="bad" title="PostHog connection failed">
-          {errorText(err)}
+          {errorText(err)} The PostHog connection is in <ConnectionsLink projectId={project.id} anchor="posthog" />.
         </Callout>
       )}
-      {connected && <Callout title="Connected">Pick the PostHog project for {project.name} in the PostHog section below, then the first sync starts.</Callout>}
+      {connected && (
+        <Callout title="PostHog is connected">
+          Pick the PostHog project for {project.name} in <ConnectionsLink projectId={project.id} anchor="posthog" />, then the first sync starts.
+        </Callout>
+      )}
       {paused && (
         <Callout tone="bad" title="Reconnect PostHog">
           PostHog stopped accepting SEOpen&apos;s access, so syncs are paused.{" "}
-          <a href="#posthog" className="text-accent hover:underline">
-            Reconnect
-          </a>
+          <ConnectionsLink projectId={project.id} anchor="posthog">Reconnect in Settings &gt; Connections</ConnectionsLink>
         </Callout>
       )}
     </div>

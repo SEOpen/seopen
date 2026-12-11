@@ -1,19 +1,21 @@
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { projectScope } from "@/lib/workspace";
-import { dimFigures, dimSentence, gscSource } from "@/modules/google/brief";
+import { dimFigures, dimSentence } from "@/modules/google/brief";
 import { LIKELY_BOT_LABEL } from "@/modules/google/bot-queries";
 import { gscByQuery, gscGoneCount } from "@/modules/google/data";
 import { GscBriefing, gscContext } from "@/modules/google/ui/context";
 import { GscTable } from "@/modules/google/ui/gsc-table";
 import { describePeriods, PeriodControls } from "@/modules/google/ui/period";
-import { GscTabs } from "@/modules/google/ui/status";
+import { GscStatus, GscTabs } from "@/modules/google/ui/status";
 
-export const metadata = { title: "Queries · Search Console" };
+export const metadata = { title: "Search queries · Search Console" };
+
+const PAGE = { title: "Search queries", description: "The searches that showed your site on Google, and how each one did." };
 
 export default async function QueriesPage({ searchParams }: PageProps<"/gsc/queries">) {
   const sp = await searchParams;
-  const ctx = await gscContext(sp);
+  const ctx = await gscContext(sp, PAGE);
   if (!ctx.ready) return ctx.view;
   const { project, periods, choice, data } = ctx;
   const [rows, gone] = await Promise.all([gscByQuery(projectScope(project), periods.current, periods.previous), periods.previous ? gscGoneCount(projectScope(project), "query", periods.current, periods.previous) : 0]);
@@ -24,8 +26,9 @@ export default async function QueriesPage({ searchParams }: PageProps<"/gsc/quer
 
   return (
     <>
-      <PageHeader title="Search Console" description={gscSource(project.gscProperty, data.last)} actions={<PeriodControls path="/gsc/queries" sp={sp} choice={choice} />} />
+      <PageHeader {...PAGE} actions={<PeriodControls path="/gsc/queries" sp={sp} choice={choice} />} />
       <GscTabs />
+      <GscStatus project={project} last={data.last} />
       <GscBriefing sentence={dimSentence(real, "query", win, gone)} figures={dimFigures(real, "query", win)} />
       <Section
         title="Queries"

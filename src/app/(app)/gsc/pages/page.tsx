@@ -1,18 +1,20 @@
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { projectScope } from "@/lib/workspace";
-import { dimFigures, dimSentence, gscSource, pageLabels } from "@/modules/google/brief";
+import { dimFigures, dimSentence, pageLabels } from "@/modules/google/brief";
 import { gscByPage, gscGoneCount } from "@/modules/google/data";
 import { GscBriefing, gscContext } from "@/modules/google/ui/context";
 import { GscTable } from "@/modules/google/ui/gsc-table";
 import { describePeriods, PeriodControls } from "@/modules/google/ui/period";
-import { GscTabs } from "@/modules/google/ui/status";
+import { GscStatus, GscTabs } from "@/modules/google/ui/status";
 
-export const metadata = { title: "Pages · Search Console" };
+export const metadata = { title: "Pages in search · Search Console" };
+
+const PAGE = { title: "Pages in search", description: "Your pages as Google Search showed them, and how each one did." };
 
 export default async function PagesPage({ searchParams }: PageProps<"/gsc/pages">) {
   const sp = await searchParams;
-  const ctx = await gscContext(sp);
+  const ctx = await gscContext(sp, PAGE);
   if (!ctx.ready) return ctx.view;
   const { project, periods, choice, data } = ctx;
   const [found, gone] = await Promise.all([gscByPage(projectScope(project), periods.current, periods.previous), periods.previous ? gscGoneCount(projectScope(project), "page", periods.current, periods.previous) : 0]);
@@ -23,8 +25,9 @@ export default async function PagesPage({ searchParams }: PageProps<"/gsc/pages"
 
   return (
     <>
-      <PageHeader title="Search Console" description={gscSource(project.gscProperty, data.last)} actions={<PeriodControls path="/gsc/pages" sp={sp} choice={choice} />} />
+      <PageHeader {...PAGE} actions={<PeriodControls path="/gsc/pages" sp={sp} choice={choice} />} />
       <GscTabs />
+      <GscStatus project={project} last={data.last} />
       <GscBriefing sentence={dimSentence(rows, "page", win, gone)} figures={dimFigures(rows, "page", win)} />
       <Section title="Pages" className="mt-6" description={`${describePeriods(periods)}. Click a page to see the queries it ranks for.`}>
         <GscTable
@@ -40,9 +43,10 @@ export default async function PagesPage({ searchParams }: PageProps<"/gsc/pages"
             { key: "position", label: "Position", format: "position" },
             ...(cmp ? [{ key: "positionDelta", label: "Position change", format: "position-change" as const }] : []),
             { key: "key", label: "URL", format: "url" },
-            { key: "refresh", label: "Refresh", format: "link", href: "/content/refresh?url={key}" },
+            // "Refresh" alone read as reloading the row: it opens Page refresh for this page.
+            { key: "refresh", label: "Page refresh", format: "link", href: "/content/refresh?url={key}" },
           ]}
-          rows={rows.map((r) => ({ ...r, refresh: "Refresh this page" })) as unknown as Record<string, unknown>[]}
+          rows={rows.map((r) => ({ ...r, refresh: "Open" })) as unknown as Record<string, unknown>[]}
         />
       </Section>
     </>

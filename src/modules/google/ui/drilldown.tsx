@@ -1,6 +1,7 @@
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -9,14 +10,14 @@ import { Section } from "@/components/ui/section";
 import { formatShortDate } from "@/lib/format";
 import { projectScope } from "@/lib/workspace";
 import { liveDaysForPage } from "@/modules/fixes/queries";
-import { gscSource, totalsFigures, totalsSentence, urlPath } from "../brief";
+import { totalsFigures, totalsSentence, urlPath } from "../brief";
 import { likelyBotNote } from "../bot-queries";
 import { dimSeries, pagesForQuery, queriesForPage, type Totals } from "../data";
 import { performanceRows } from "../windowing";
 import { GscBriefing, gscContext, type SP } from "./context";
 import { describePeriods, PeriodControls, previousLabel } from "./period";
 import { PerformanceCharts } from "./performance-charts";
-import { GscTabs } from "./status";
+import { GscStatus, GscTabs } from "./status";
 
 function sum(rows: { clicks: number; impressions: number; position: number }[]): Totals {
   const clicks = rows.reduce((n, r) => n + r.clicks, 0);
@@ -25,10 +26,16 @@ function sum(rows: { clicks: number; impressions: number; position: number }[]):
   return { clicks, impressions, ctr: impressions ? clicks / impressions : 0, position: impressions ? posImpr / impressions : 0 };
 }
 
+/** What each drilldown is, under its subject as the title. */
+const ABOUT = {
+  query: { title: "Search query", description: "How this search did on Google, and which of your pages it showed." },
+  page: { title: "Page in search", description: "How this page did in Google Search, and the searches that showed it." },
+};
+
 /** Query → pages, or page → queries, with the item's own trend. */
 export async function Drilldown({ kind, sp }: { kind: "query" | "page"; sp: SP }) {
   const value = typeof (kind === "query" ? sp.q : sp.url) === "string" ? String(kind === "query" ? sp.q : sp.url) : "";
-  const ctx = await gscContext(sp, kind === "query" ? "Query" : "Page");
+  const ctx = await gscContext(sp, ABOUT[kind]);
   if (!ctx.ready) return ctx.view;
   const { project, periods, choice, data } = ctx;
   const back = kind === "query" ? "/gsc/queries" : "/gsc/pages";
@@ -50,30 +57,30 @@ export async function Drilldown({ kind, sp }: { kind: "query" | "page"; sp: SP }
 
   return (
     <>
-      <BackLink href={back}>{kind === "query" ? "Queries" : "Pages"}</BackLink>
+      {/* The trail above ends on Search Console: /gsc/query isn't under the Queries tab's address, so this is the way back to the list. */}
+      <BackLink href={back}>{kind === "query" ? "Search queries" : "Pages in search"}</BackLink>
       <PageHeader
         title={kind === "query" ? value : urlPath(value)}
-        description={
+        description={ABOUT[kind].description}
+        actions={
           <>
-            {gscSource(project.gscProperty, data.last)}
             {kind === "page" && (
               <>
-                {" · "}
-                <a href={value} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent underline-offset-3 hover:underline">
+                <a href={value} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                   Open page
-                  <ExternalLink aria-hidden className="size-3" strokeWidth={1.5} />
+                  <ExternalLink aria-hidden className="size-3.5" strokeWidth={1.5} />
                 </a>
-                {" · "}
-                <Link href={`/content/refresh?url=${encodeURIComponent(value)}`} className="text-accent underline-offset-3 hover:underline">
-                  Refresh this page
-                </Link>
+                <ButtonLink href={`/content/refresh?url=${encodeURIComponent(value)}`} variant="secondary" size="sm">
+                  Page refresh
+                </ButtonLink>
               </>
             )}
+            <PeriodControls path={path} sp={sp} choice={choice} />
           </>
         }
-        actions={<PeriodControls path={path} sp={sp} choice={choice} />}
       />
       <GscTabs />
+      <GscStatus project={project} last={data.last} />
       {ranking.length > 1 && (
         <div className="mb-4">
           <Callout tone="warn" title={`${ranking.length} pages compete for this query`}>
