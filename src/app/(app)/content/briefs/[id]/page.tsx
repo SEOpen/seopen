@@ -127,14 +127,15 @@ export default async function BriefPage({ params }: PageProps<"/content/briefs/[
             )}
             <ol className="mt-4 grid gap-2 text-sm">
               {brief.serp.results.map((r) => (
-                <li key={`${r.position}-${r.url}`} className="grid gap-0.5">
-                  <span className="flex flex-wrap items-baseline gap-2">
-                    <span className="data text-xs text-muted">{r.position}</span>
-                    <span className="[overflow-wrap:anywhere]">{r.title ?? r.domain}</span>
+                // The position has its own column, so a long title wraps beside its number, not under it.
+                <li key={`${r.position}-${r.url}`} className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-y-0.5">
+                  <span className="data pt-0.5 text-xs text-muted">{r.position}</span>
+                  <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{r.title ?? r.domain}</span>
                     <Badge>{r.type ? SERP_TYPE_LABEL[r.type] : "Not classified"}</Badge>
                     {r.isProject && <Badge tone="accent">Yours</Badge>}
                   </span>
-                  <span className="pl-6 text-xs text-muted">
+                  <span className="col-start-2 text-xs text-muted">
                     {r.url ? <ExternalLink url={r.url} /> : "Address hidden"} · {r.why}
                   </span>
                 </li>
