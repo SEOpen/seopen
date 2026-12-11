@@ -18,7 +18,7 @@ An open-source SEO tool you can run yourself: keyword research, domain analysis,
 | Route | Module | Data source |
 |---|---|---|
 | `/` | Every project at a glance, or one project's Overview when there's only one | Stored data only |
-| `/projects/[id]` | A project's Overview: a one-sentence briefing, five figures, clicks beside "What changed", and a card per module | Stored data only |
+| `/projects/[id]` | A project's Overview as a board of panels: a one-sentence briefing with five figures, clicks beside "Needs attention", top queries, what the fixes did, and a panel per module | Stored data only |
 | `/domains` | Domain research for any site: overview, ranked keywords, top pages, similar sites, keyword gap | DataForSEO Labs |
 | `/competitors` | The project's competitor list in one place, with a way into each tool for each one, and the teardowns an agent saved | Stored data only |
 | `/keywords` | Keyword overview, ideas (suggestions, related, questions), saved lists | DataForSEO Labs and SERP |
