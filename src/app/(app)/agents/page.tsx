@@ -83,7 +83,7 @@ export default async function AgentsPage() {
         </Section>
       )}
       {activeKeys.length > 0 && (
-        <Section title="API keys" className={cn(apps.length > 0 ? "mt-8" : "mt-0")}>
+        <Section title="API keys" className={cn(apps.length > 0 ? "mt-6" : "mt-0")}>
           <ApiKeyTable
             rows={activeKeys.map((k) => ({
               id: k.id,
@@ -96,7 +96,9 @@ export default async function AgentsPage() {
           />
         </Section>
       )}
-      <Card id="connect" className="mt-8 max-w-2xl scroll-mt-20">
+      {/* The two ways in, side by side where there's room: an app that signs in, or a key for a coding agent. */}
+      <div className="mt-6 grid items-start gap-4 @4xl/main:grid-cols-2">
+      <Card id="connect" className="scroll-mt-20">
         <CardHeader
           title="Connect an app"
           description="Add SEOpen as a custom connector in Claude, a custom MCP server in ChatGPT, or in any app that supports remote MCP servers, using this address. The app sends you here to sign in and choose what it may do, with the same choices a key has."
@@ -105,7 +107,7 @@ export default async function AgentsPage() {
           <code className="block rounded-sm bg-surface-2 px-2 py-1 font-mono text-xs break-all">{endpoint}</code>
         </CardBody>
       </Card>
-      <Card className="mt-8 max-w-2xl">
+      <Card>
         <CardHeader
           title="Make a key"
           description={`A key can read every project and costs nothing. A key that can make changes can also set projects up and start checks, which count against ${rules.hasPlans ? "your plan" : "the workspace's monthly DataForSEO cap"}.${free ? "" : RESEARCH_KEY}`}
@@ -114,6 +116,7 @@ export default async function AgentsPage() {
           <NewApiKey endpoint={endpoint} free={free} />
         </CardBody>
       </Card>
+      </div>
     </>
   );
 }

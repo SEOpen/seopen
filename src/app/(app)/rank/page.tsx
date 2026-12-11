@@ -16,6 +16,7 @@ import { isFree, showsDollarCosts } from "@/lib/billing/gates";
 import { spendState } from "@/lib/billing/spend";
 import { noResultsBecause } from "@/lib/check-failure";
 import { formatNumber, formatPct } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { trackedPlaceName } from "@/lib/dataforseo/locations";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
@@ -66,13 +67,13 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
   const failure = state.place.current ? latestFailure(state, timeZone) : null;
   const checkFailed = !!failure;
   const clearHref = `/rank?range=${range}${placeQuery.place ? `&place=${placeQuery.place}` : ""}`;
-  const placeNotice = <PlaceNotice state={state} path="/rank" params={{ range: String(range) }} className={state.place.current ? "mt-3" : undefined} />;
-  // Notes on where the checks searched from go under the readouts, so the sentence comes first under the tabs.
-  const placeNotes = (
+  const placeNotice = (className?: string) => <PlaceNotice state={state} path="/rank" params={{ range: String(range) }} className={className} />;
+  // Notes on where the checks searched from go in the summary's foot, so the sentence comes first under the tabs. `gap` spaces them where there's no summary to hold them.
+  const placeNotes = (gap = "") => (
     <>
-      {state.place.current && placeNotice}
+      {state.place.current && placeNotice(gap)}
       {listing && !state.places.some((p) => !p.current && p.checks > 0) && (
-        <p className="mt-3 text-xs text-muted">
+        <p className={cn("max-w-[80ch] text-xs text-muted", gap)}>
           Your Local SEO listing is in {listing.city}, but these checks search from all of {state.place.name}, so local searches can look worse here than in Search Console.{" "}
           <Link href={`/projects/${project.id}/settings`} prefetch={false} className="text-accent hover:underline">
             Choose a city in Project settings
@@ -80,6 +81,27 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
           .
         </p>
       )}
+    </>
+  );
+
+  // What qualifies the numbers: said once, in the summary's foot.
+  const notes = (
+    <>
+      {depthHint && (
+        <p className="max-w-[80ch]">
+          {depthHint.message}
+          {depthHint.suggestedDepth != null && (
+            <>
+              {" "}
+              <Link href="/rank/settings" className="text-accent hover:underline">
+                Change the daily check depth
+              </Link>
+              .
+            </>
+          )}
+        </p>
+      )}
+      {placeNotes()}
     </>
   );
 
@@ -105,7 +127,7 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
       <RankStatusLine state={state} items={[capitalize(devices), `${formatNumber(active)} keyword${active === 1 ? "" : "s"}`]} />
       <RunStatus state={state} />
       {/* Reading an older place is different: every number below is about it, so that callout stays on top. */}
-      {!state.place.current && placeNotice}
+      {!state.place.current && placeNotice()}
 
       {!active && free ? (
         <PlanFeature module="rank" />
@@ -118,12 +140,12 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
             />
             <AddKeywords projectId={project.id} lists={lists} showCost={showCost} city={project.cityCode != null} />
           </div>
-          {placeNotes}
+          {placeNotes("mt-3")}
         </>
       ) : (
         <>
           {briefing === "no-checks" ? (
-            <Briefing sentence={failure ? noResultsBecause(failure) : firstCheckSentence({ running: !!state.activeRun, refused: !!spend.refusal, free, time: zonedJobTime("06:00", timeZone) })} />
+            <Briefing sentence={failure ? noResultsBecause(failure) : firstCheckSentence({ running: !!state.activeRun, refused: !!spend.refusal, free, time: zonedJobTime("06:00", timeZone) })} foot={notes} />
           ) : (
             <Briefing
               sentence={
@@ -138,28 +160,18 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
                   </>
                 )
               }
+              foot={
+                <>
+                  <AlsoCounted o={briefing === "results" ? o : all} />
+                  {notes}
+                </>
+              }
             >
               {rankFigures(briefing === "results" ? o : all).map((f) => (
                 <FigureView key={f.id} data={f} />
               ))}
             </Briefing>
           )}
-          {briefing !== "no-checks" && <AlsoCounted o={briefing === "results" ? o : all} />}
-          {depthHint && (
-            <p className="mt-3 max-w-[69ch] text-xs text-muted">
-              {depthHint.message}
-              {depthHint.suggestedDepth != null && (
-                <>
-                  {" "}
-                  <Link href="/rank/settings" className="text-accent hover:underline">
-                    Change the daily check depth
-                  </Link>
-                  .
-                </>
-              )}
-            </p>
-          )}
-          {placeNotes}
 
           {/* Folded above the table, where the header's Add keywords points, so the numbers stay first. Free keeps its plan card under the table. */}
           {!free && (
@@ -207,7 +219,7 @@ function AlsoCounted({ o }: { o: Overview }) {
   ];
   if (o.ai) items.push(["AI Overviews citing you", `${o.ai.cited} of ${o.ai.present}`]);
   return (
-    <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+    <dl className="flex flex-wrap gap-x-6 gap-y-1">
       {items.map(([label, value, note, help]) => (
         <div key={label} className="flex items-baseline gap-1.5">
           <dt className="flex items-center gap-1">

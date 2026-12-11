@@ -28,6 +28,9 @@ import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
 
 export const metadata = { title: "Workspace settings" };
 
+/** A section's cards: one stack, and on a wide window two columns that pack by height, so a tall form doesn't leave a hole beside a short switch. */
+const CARD_COLUMNS = "flex flex-col gap-4 @4xl/main:block @4xl/main:columns-2 @4xl/main:gap-4 @4xl/main:*:mb-4 @4xl/main:*:break-inside-avoid";
+
 /** The workspace's settings, then the signed-in person's own. Each project's own are on /projects/[id]/settings. */
 export default async function SettingsPage() {
   const [user, workspace, timeZone] = await Promise.all([requireSession(), currentWorkspace(), currentTimeZone()]);
@@ -42,7 +45,7 @@ export default async function SettingsPage() {
     <>
       <PageHeader title="Workspace settings" description="Settings shared by everyone in this workspace, then the ones that are yours alone; each project's own are in its Project settings." />
       <Section title="For everyone in this workspace" description="Changing these changes them for every member." className="mt-0">
-        <div className="flex max-w-2xl flex-col gap-6">
+        <div className={CARD_COLUMNS}>
           <Card>
             <CardHeader
               title="Time zone"
@@ -98,7 +101,7 @@ export default async function SettingsPage() {
       {/* With no recap on the plan and no password or Google sign-in, nothing here is one person's, so the heading isn't drawn. */}
       {(recap || password) && (
         <Section title="Only for you" description={`These belong to ${user.email} and change nothing for anyone else.`}>
-          <div className="flex max-w-2xl flex-col gap-6">
+          <div className={CARD_COLUMNS}>
             {recap && (
               <Card>
                 <CardHeader
