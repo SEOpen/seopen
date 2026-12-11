@@ -47,7 +47,7 @@ export default async function AiActionsPage({ searchParams }: PageProps<"/ai/act
     <>
       <PageHeader
         title="AI actions"
-        description={`What to do about each prompt whose latest answers don't name ${project.name}: a page to write, pages to get featured on, threads to join, none of which SEOpen posts for you. Problems on the pages you already have are in Fixes.`}
+        description={`What to write and where to get mentioned, for each prompt whose answers don't name ${project.name}. You do these yourself; problems on pages you already have are in Fixes.`}
       />
       <AiTabs />
       <AiStatusLine scope={projectScope(project)} lead={["Worked out from the stored answers"]} />
