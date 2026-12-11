@@ -1,6 +1,5 @@
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { BackLink } from "@/components/ui/back-link";
 import { ButtonLink, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { DataTable } from "@/components/ui/data-table";
@@ -57,8 +56,6 @@ export async function Drilldown({ kind, sp }: { kind: "query" | "page"; sp: SP }
 
   return (
     <>
-      {/* The trail above ends on Search Console: /gsc/query isn't under the Queries tab's address, so this is the way back to the list. */}
-      <BackLink href={back}>{kind === "query" ? "Search queries" : "Pages in search"}</BackLink>
       <PageHeader
         title={kind === "query" ? value : urlPath(value)}
         description={ABOUT[kind].description}
