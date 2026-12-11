@@ -2,7 +2,7 @@ import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Summary } from "@/components/ui/disclosure";
+import { FoldedForm } from "@/components/ui/folded-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { MetricHelp } from "@/components/ui/metric-help";
@@ -134,13 +134,9 @@ export default async function AiPromptsPage() {
           </Briefing>
           {/* Folded above the table, where the header's Add prompts points, so the table is what the page shows first. Free keeps its plan card under the table. */}
           {!free && (
-            <details id="add-prompts" className="group panel mt-6 scroll-mt-6">
-              <Summary className="flex-wrap gap-x-3 gap-y-0.5 px-4 py-3">
-                <span className="text-[15px] font-medium">Add prompts</span>
-                <span className="basis-full pl-5 text-[13px] text-muted @2xl/main:basis-auto @2xl/main:pl-0">{addDescription}</span>
-              </Summary>
-              <div className="border-t border-line-soft p-4">{addForm}</div>
-            </details>
+            <FoldedForm id="add-prompts" title="Add prompts" description={addDescription}>
+              {addForm}
+            </FoldedForm>
           )}
           <p className="mt-4 mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
             Select prompts to set their topic or delete them.

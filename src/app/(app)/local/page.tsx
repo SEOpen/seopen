@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
-import { ButtonLink } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { FoldedForm } from "@/components/ui/folded-form";
 import { Callout } from "@/components/ui/callout";
 import { CheckFailureCallout } from "@/components/ui/check-failure-callout";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -107,11 +108,11 @@ export default async function LocalPage() {
         description="Where your Google Maps listing ranks across a grid of points around it, on a phone, for the searches you choose."
         helpHref={docsHelpHref("/local")}
         actions={
-          // The form is the last block of the page, so the header says where it is. With no business yet it is already at the top.
+          // Opens the form folded above the list. A plain anchor, so the browser's hashchange opens it. With no business yet the form is already open.
           businesses.length > 0 && !free ? (
-            <ButtonLink href="#add-business" variant="secondary">
+            <a href="#add-business" className={buttonVariants({ variant: "secondary" })}>
               Add a business
-            </ButtonLink>
+            </a>
           ) : undefined
         }
       />
@@ -143,11 +144,20 @@ export default async function LocalPage() {
           <Briefing sentence={at ? localSentence({ rows: readings, at, previousAt, timeZone, newerFailed: failing.length > 0 }) : failing.length ? noResultsBecause(failing.find((f) => !f.failure.stuck)?.failure ?? failing[0].failure) : LIST_WAITING}>
             {figures.length > 0 ? figures.map((f) => <FigureView key={f.id} data={f} />) : null}
           </Briefing>
+          {/* Folded above the list, where the header's Add a business points, so the numbers stay first. Free keeps its plan card under the list. */}
+          {!free && (
+            <FoldedForm id="add-business" title="Add a business" description="Search Google Maps by the business name and city, then pick the right listing.">
+              <FindListingForm projectId={project.id} showUsd={showUsd} />
+            </FoldedForm>
+          )}
           <Section title="Businesses" description={`The ${failing.length ? "last good" : "latest"} check of each, across all its keywords. Open a business for its map, keywords and history.`}>
             <BusinessesTable rows={rows} />
           </Section>
-          {/* Configuration last. The header's Add a business lands here. */}
-          <div id="add-business" className="mt-8 max-w-2xl scroll-mt-6">{free ? <PlanFeatureCard title="Add a business" module="local" /> : <AddBusiness projectId={project.id} showUsd={showUsd} />}</div>
+          {free && (
+            <div className="mt-8 max-w-2xl">
+              <PlanFeatureCard title="Add a business" module="local" />
+            </div>
+          )}
         </>
       )}
     </>
