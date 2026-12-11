@@ -2,17 +2,21 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
+import type { StartRow } from "@/components/ui/research-start";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
 import { PlanFeature } from "@/components/ui/plan-feature";
 import { SpendConfirm } from "@/components/ui/spend-confirm";
+import { StatusLine } from "@/components/ui/status-line";
+import { moduleTabs } from "@/components/shell/nav-model";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { creditsFor, isFree } from "@/lib/billing/gates";
 import { spendState } from "@/lib/billing/spend";
-import { getCurrentProject, normalizeDomain, type Project } from "@/lib/projects";
+import { getCurrentProject, listCompetitors, normalizeDomain, type Project } from "@/lib/projects";
+import { projectScope } from "@/lib/workspace";
 import { workspaceScope } from "@/lib/workspace/current";
 import { DomainEmpty } from "@/modules/domains/components/domain-empty";
+import { siteRows } from "@/modules/domains/components/domain-start";
 import { isHostname } from "@/modules/domains/transform";
-import { RunPrompt } from "@/modules/keywords/components/research-ui";
 import { costLabel } from "@/modules/keywords/format";
 import { rules } from "@/plan-policy/rules";
 import type { FetchMeta } from "./api";
@@ -59,26 +63,54 @@ export async function onFreePlan(): Promise<boolean> {
   return isFree((await spendState(workspaceId)).workspace);
 }
 
-const TABS = [
-  { href: "/backlinks", label: "Overview" },
-  { href: "/backlinks/referring-domains", label: "Referring domains" },
-  { href: "/backlinks/links", label: "Links" },
-  { href: "/backlinks/anchors", label: "Anchors" },
-  { href: "/backlinks/gap", label: "Gap" },
-  { href: "/backlinks/toxic", label: "Link review" },
-];
+/** The tab row, from the sidebar's table (src/components/shell/nav-model.ts). */
+const TABS = moduleTabs("/backlinks");
+
+/** The domain a page is about, for its status line: marked when it is the project's own. */
+export const targetLabel = (target: string, own: boolean) => (own ? `${target} (your project)` : target);
+
+/** A freshness sentence ("Last fetched Nov 6.") as one part of a status line, which takes no full stops. */
+export const statusPart = (sentence: string) => sentence.replace(/\.$/, "");
 
 /**
- * Page header, domain search box and tabs shared by every backlinks page. Look up only sets the domain; it
- * spends nothing. `loading`: this is a Suspense fallback, where the tabs can't go, because they read the
- * query. Their rule holds the place. `typed`: a rejected ?q=, kept in the box so it can be corrected.
+ * The project's own site and its competitors, as one press each for the start of the overview. A row
+ * only puts the domain in the box: the page it opens shows the price and spends nothing until Run is
+ * pressed. A database read, and none without a project.
  */
-export function BacklinksHeader({ description, target, typed, actions, loading = false }: { description?: ReactNode; target: string | null; typed?: string; actions?: ReactNode; loading?: boolean }) {
+export async function startRows(project: Project | null, target: string): Promise<StartRow[] | undefined> {
+  if (!project) return undefined;
+  return siteRows(project.domain, await listCompetitors(projectScope(project)), target, (domain) => `/backlinks?q=${encodeURIComponent(domain)}`);
+}
+
+/**
+ * Page header, domain search box, tabs and status line shared by every backlinks page. `title` names the
+ * page: the module's name on Overview only. `status` is whose numbers these are and how fresh. Look up
+ * only sets the domain; it spends nothing. `loading`: this is a Suspense fallback, where the tabs can't
+ * go, because they read the query. Their rule holds the place. `typed`: a rejected ?q=, kept in the box
+ * so it can be corrected.
+ */
+export function BacklinksHeader({
+  title = "Backlinks",
+  description,
+  status,
+  target,
+  typed,
+  actions,
+  loading = false,
+}: {
+  title?: string;
+  description?: ReactNode;
+  status?: readonly (ReactNode | null | undefined | false)[];
+  target: string | null;
+  typed?: string;
+  actions?: ReactNode;
+  loading?: boolean;
+}) {
   const q = target ? `?q=${encodeURIComponent(target)}` : "";
   return (
     <>
       <PageHeader
-        title="Backlinks"
+        title={title}
         description={description}
         actions={
           <>
@@ -93,15 +125,16 @@ export function BacklinksHeader({ description, target, typed, actions, loading =
         }
       />
       {loading ? <div className="mb-5 h-[39px] shadow-[inset_0_-1px_0_var(--color-line)]" /> : <ModuleTabs tabs={TABS.map((t) => ({ ...t, href: `${t.href}${q}` }))} />}
+      {status && <StatusLine items={status} />}
     </>
   );
 }
 
-/** Every backlinks page when ?q= isn't a domain: says so, with the box to fix it and nothing to spend. */
-export function BacklinksInvalid({ invalid }: { invalid: string }) {
+/** Every backlinks page when ?q= isn't a domain: says so under the page's own title, with the box to fix it and nothing to spend. */
+export function BacklinksInvalid({ invalid, title, description = "The links other sites point at a domain." }: { invalid: string; title?: string; description?: string }) {
   return (
     <>
-      <BacklinksHeader target={null} typed={invalid} />
+      <BacklinksHeader title={title} description={description} target={null} typed={invalid} />
       <DomainEmpty invalid={invalid} title="Pick a domain" description="Enter a domain to see the links pointing to it." />
     </>
   );
@@ -145,18 +178,14 @@ export function CostNote({ metas, ttl }: { metas: FetchMeta[]; ttl: string }) {
 /** True when the URL asks to spend (?run=1) and SEOpen's own page sent it. Only Run buttons that show the cost add it. */
 export { wantsRun } from "@/lib/run-request";
 
-/** The same page with run=1 added: the target of a Run button. */
-export function runHref(basePath: string, params: Record<string, string | undefined>): string {
-  const next = new URLSearchParams(Object.entries({ ...params, run: "1" }).filter((e): e is [string, string] => !!e[1]));
-  return `${basePath}?${next}`;
-}
-
 /**
- * Shown in place of a section whose data isn't cached; nothing is spent until the button is clicked. With
- * nothing else on the page, it's the page's one job. With stored numbers already showing, `missing` names
- * what they don't cover, and it stays secondary and asks in place. While the workspace can't spend, the
- * button is off and carries the reason the banner gives. On Free it's what Starter adds instead, as on the
- * overview, since a lookup would only be refused.
+ * Shown in place of a section whose data isn't cached; nothing is spent until the button is pressed. Every
+ * paid load on a backlinks page is this one button, "Run" with its price, in a GET form, so no link carries
+ * `run` and nothing can prefetch the paid call. With nothing else on the page it's the page's one job:
+ * primary, and one press runs it. With stored numbers already showing, `missing` names what they don't
+ * cover, and it stays secondary and asks in place. While the workspace can't spend, the button is off and
+ * carries the reason the banner gives. On Free it's what Starter adds instead, as on the overview, since a
+ * lookup would only be refused.
  */
 export async function RunNeeded({
   what,
@@ -178,20 +207,19 @@ export async function RunNeeded({
   if (await onFreePlan()) return <PlanFeature module="backlinks" />;
   const refused = await spendRefusal();
   const { title, description } = loadPromptText(what, target, ttl, missing);
-  if (!missing) return <RunPrompt title={title} description={description} href={runHref(basePath, params)} costUsd={costUsd} refused={refused} />;
   const hidden = Object.entries({ ...params, run: "1" }).filter((e): e is [string, string] => !!e[1]);
+  const first = !missing;
   return (
-    <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0 flex-[1_1_20rem]">
-        <p className="text-sm font-medium">{title}</p>
-        <p className="mt-0.5 max-w-[69ch] text-sm text-muted">{description}</p>
+    <div className={first ? "panel flex flex-wrap items-center justify-between gap-3 px-4 py-4" : "mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3"}>
+      <div className={first ? "min-w-0 flex-[1_1_16rem]" : "min-w-0 flex-[1_1_20rem]"}>
+        <p className={first ? "text-[15px] font-medium" : "text-sm font-medium"}>{title}</p>
+        <p className={first ? "mt-0.5 text-sm text-secondary" : "mt-0.5 max-w-[69ch] text-sm text-muted"}>{description}</p>
       </div>
-      {/* A GET form, so nothing can prefetch the paid call. */}
       <form method="get" action={basePath}>
         {hidden.map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={value} />
         ))}
-        <SpendConfirm question={`Run ${what.charAt(0).toLowerCase()}${what.slice(1)} (${costLabel(costUsd)})?`} confirmLabel="Run" disabled={!!refused} title={refused}>
+        <SpendConfirm first={first} question={`Run ${what.charAt(0).toLowerCase()}${what.slice(1)} (${costLabel(costUsd)})?`} confirmLabel="Run" disabled={!!refused} title={refused}>
           Run ({costLabel(costUsd)})
         </SpendConfirm>
       </form>

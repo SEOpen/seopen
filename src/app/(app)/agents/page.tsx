@@ -1,4 +1,6 @@
+import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { ApiKeyTable } from "@/components/settings/api-key-table";
@@ -12,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { rules } from "@/plan-policy/rules";
 import { currentWorkspace } from "@/lib/workspace/current";
 
-export const metadata = { title: "MCP" };
+export const metadata = { title: "Agents" };
 
 /** What a key that may spend on research lookups may do, after "Read and". */
 const RESEARCHES = rules.hasPlans ? "spend credits" : "run research lookups";
@@ -47,13 +49,25 @@ export default async function AgentsPage() {
   const activeKeys = keys.filter((k) => !k.revokedAt);
   const free = isFree(ws);
   const endpoint = `${appOrigin()}/api/mcp`;
+  const connected = activeKeys.length > 0 || apps.length > 0;
 
   return (
     <>
       <PageHeader
-        title="MCP"
-        description="Claude, ChatGPT, Claude Code, Cursor and other AI agents can work with this workspace's SEO data through SEOpen's MCP server, with an app you connect or a key you make."
+        title="Agents"
+        description="Connect an AI agent such as Claude, ChatGPT, Claude Code or Cursor, so it can read this workspace's SEO data and, if you allow it, start checks and save teardowns and content briefs here."
       />
+      {!connected && (
+        <EmptyState
+          title="No agent is connected yet"
+          description="Connect an app such as Claude or ChatGPT with the address below, or make a key for a coding agent. Competitor teardowns are written by an agent, so they need one."
+          action={
+            <ButtonLink href="#connect" variant="secondary" size="sm">
+              Connect an app
+            </ButtonLink>
+          }
+        />
+      )}
       {apps.length > 0 && (
         <Section title="Connected apps" className="mt-0">
           <ConnectedAppTable
@@ -82,7 +96,7 @@ export default async function AgentsPage() {
           />
         </Section>
       )}
-      <Card className={cn("max-w-2xl", (activeKeys.length > 0 || apps.length > 0) && "mt-8")}>
+      <Card id="connect" className="mt-8 max-w-2xl scroll-mt-20">
         <CardHeader
           title="Connect an app"
           description="Add SEOpen as a custom connector in Claude, a custom MCP server in ChatGPT, or in any app that supports remote MCP servers, using this address. The app sends you here to sign in and choose what it may do, with the same choices a key has."

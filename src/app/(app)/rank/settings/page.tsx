@@ -1,27 +1,23 @@
 import { NoProject } from "@/components/require-project";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { DataTable, type ColumnSpec } from "@/components/ui/data-table";
 import { Label, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
-import { Section } from "@/components/ui/section";
-import { isInternal, keywordUnits, showsDollarCosts } from "@/lib/billing/gates";
-import { isStalePosting, POSTING_NEVER_FINISHED } from "@/lib/check-failure";
-import { plainRankFailure } from "@/lib/dataforseo/failure-copy";
-import { formatUsd, timeZoneLabel } from "@/lib/format";
+import { Toggle } from "@/components/ui/toggle";
+import { keywordUnits, showsDollarCosts } from "@/lib/billing/gates";
+import { formatUsd } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
 import { weeklyJobDays, zonedJobTime } from "@/lib/schedule";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
 import { ActionForm } from "@/components/ui/action-form";
 import { setKeywordsActive, updateSettings } from "@/modules/rank/actions";
-import { runDay, runProgress, withoutEmptyColumns } from "@/modules/rank/brief";
-import { CheckNowButtons, lastCheckedLabel, RankTabs, RunStatus } from "@/modules/rank/components/chrome";
+import { CheckNowButtons, RankStatusLine, RankTabs, RunStatus } from "@/modules/rank/components/chrome";
 import { DAILY_DEPTHS } from "@/modules/rank/depth-hint";
 import { estimateCheckCost, MAX_LOOKS } from "@/modules/rank/metrics";
-import { listRuns, loadTracker } from "@/modules/rank/queries";
+import { loadTracker } from "@/modules/rank/queries";
 
-export const metadata = { title: "Rankings settings" };
+export const metadata = { title: "Rank check settings" };
 
 /** How many keywords of the plan's limit one keyword uses at a daily depth. */
 const unitsLabel = (depth: number) => {
@@ -32,11 +28,9 @@ const unitsLabel = (depth: number) => {
 export default async function RankSettingsPage() {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
-  const [ws, timeZone, state, runs] = await Promise.all([currentWorkspace(), currentTimeZone(), loadTracker(projectScope(project)), listRuns(projectScope(project))]);
+  const [ws, timeZone, state] = await Promise.all([currentWorkspace(), currentTimeZone(), loadTracker(projectScope(project))]);
   // Customers' checks are covered by the plan; depth matters to them through keyword units.
   const showCost = showsDollarCosts(ws);
-  // The stored error is for the people who run SEOpen; everyone else gets the plain wording.
-  const rawErrors = isInternal(ws);
   const s = state.settings;
   const active = state.keywords.filter((k) => k.active).length;
   const inactive = state.keywords.filter((k) => !k.active);
@@ -45,52 +39,22 @@ export default async function RankSettingsPage() {
   const monthly =
     estimateCheckCost(active, s.dailyDepth) * (daysPerMonth - sweeps) + estimateCheckCost(active, s.sweepDepth, true) * sweeps;
 
-  // The cost is SEOpen's own, so a customer's page never receives it: not in a column, not in the rows.
-  const runRows = runs.map((r) => ({
-    id: r.id,
-    date: runDay(r.createdAt, timeZone),
-    place: state.places.find((p) => p.code === r.locationCode)?.name ?? "",
-    kind: r.kind === "sweep" ? "weekly" : r.kind,
-    depth: r.aiOverview ? `Top ${r.depth} + AI Overviews` : `Top ${r.depth}`,
-    // Past the hour nothing is posting any more, whether or not a later check has closed the row: the callout above says the same.
-    status: isStalePosting(r) || r.error === POSTING_NEVER_FINISHED ? "didn't start" : r.status,
-    progress: runProgress(r),
-    ...(showCost ? { cost: r.costUsd } : {}),
-    started: r.createdAt,
-    finished: r.finishedAt,
-    error: rawErrors ? (r.error ?? "") : plainRankFailure(r.error),
-  }));
-  const runColumns: ColumnSpec[] = [
-    { key: "date", label: "Date", format: "date" },
-    { key: "place", label: "Searched from" },
-    { key: "kind", label: "Kind", format: "badge" },
-    { key: "depth", label: "Depth" },
-    { key: "status", label: "Status", format: "badge" },
-    { key: "progress", label: "Results" },
-    ...(showCost ? [{ key: "cost", label: "Cost", format: "usd" } as const] : []),
-    { key: "started", label: "Started", format: "datetime" },
-    { key: "finished", label: "Finished", format: "datetime" },
-    { key: "error", label: "Error" },
-  ];
-
   return (
     <>
       <PageHeader
-        title="Rankings"
-        description={<>When and how deep your keywords are checked, and every check so far · {lastCheckedLabel(state, timeZone)}</>}
+        title="Rank check settings"
+        description="When your keywords are checked and how many of Google's results each check reads."
         actions={<CheckNowButtons project={project} state={state} />}
       />
       <RankTabs hasResults={state.dates.length > 0} />
+      <RankStatusLine state={state} />
       <RunStatus state={state} resultsBelow={false} />
 
       <Card>
         <CardHeader title="Schedule" description={`Checks run at ${zonedJobTime("06:00", timeZone)}. Charts file results under the UTC date, so a check you start yourself can land on the day before or after.`} />
         <CardBody>
           <ActionForm action={updateSettings.bind(null, project.id)} className="flex flex-col gap-4">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="enabled" defaultChecked={s.enabled} />
-              Run scheduled checks
-            </label>
+            <Toggle name="enabled" defaultChecked={s.enabled} label="Run scheduled checks" hint="Off, keywords are only checked when you press Check now or Deep check." />
             <div className="grid gap-3 @3xl/main:grid-cols-3">
               <Label>
                 Daily check depth
@@ -156,10 +120,6 @@ export default async function RankSettingsPage() {
           </CardBody>
         </Card>
       )}
-
-      <Section title="Checks" description={`The last 30, newest first. Times are in ${timeZoneLabel(timeZone)}.`}>
-        <DataTable filename="rank-runs" searchable={false} pageSize={15} rows={runRows} columns={withoutEmptyColumns(runColumns, runRows, ["place", "error"])} />
-      </Section>
     </>
   );
 }

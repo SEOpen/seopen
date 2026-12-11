@@ -78,13 +78,13 @@ const searchConsole: Mapping = (p) => (p.gscProperty ? { source: "gsc", property
 
 const analytics: Mapping = (p) =>
   p.umamiSite
-    ? { source: "umami", property: p.umamiSite, provider: "Umami", href: "/ga4", analytics: "Umami" }
+    ? { source: "umami", property: p.umamiSite, provider: "Umami", href: "/analytics", analytics: "Umami" }
     : p.plausibleSite
-    ? { source: "plausible", property: p.plausibleSite, provider: "Plausible", href: "/ga4", analytics: "Plausible" }
+    ? { source: "plausible", property: p.plausibleSite, provider: "Plausible", href: "/analytics", analytics: "Plausible" }
     : p.posthogProject
-      ? { source: "posthog", property: p.posthogProject, provider: "PostHog", href: "/ga4", analytics: "PostHog" }
+      ? { source: "posthog", property: p.posthogProject, provider: "PostHog", href: "/analytics", analytics: "PostHog" }
       : p.ga4Property
-        ? { source: "ga4", property: p.ga4Property, provider: "Google", href: "/ga4", analytics: "GA4" }
+        ? { source: "ga4", property: p.ga4Property, provider: "Google", href: "/analytics", analytics: "GA4" }
         : null;
 
 /** The newest day of stored Analytics data for each of these projects, one query for them all. */

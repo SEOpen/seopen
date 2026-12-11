@@ -45,10 +45,23 @@ export function CannibalTable({ rows }: { rows: CannibalRow[] }) {
           </ul>
         ),
       },
-      { id: "flips", accessorKey: "flips", header: "Page swaps", meta: right },
-      { id: "multiDays", accessorKey: "multiDays", header: "Checks with 2+ pages", cell: ({ row }) => `${row.original.multiDays} of ${row.original.checks}`, meta: right },
+      { id: "flips", accessorKey: "flips", header: "Page swaps", meta: { ...right, label: "Page swaps", help: "How many times the page Google ranked for this keyword changed from one check to the next." } },
+      { id: "multiDays", accessorKey: "multiDays", header: "Checks with 2+ pages", cell: ({ row }) => `${row.original.multiDays} of ${row.original.checks}`, meta: { ...right, label: "Checks with 2+ pages", help: "How many checks in this range found two or more of your pages in the results for this keyword." } },
       { id: "bestPosition", accessorFn: (r) => r.bestPosition ?? 999, header: "Best position", cell: ({ row }) => row.original.bestPosition ?? "–", meta: right },
       { id: "volume", accessorFn: (r) => r.volume ?? -1, header: "Volume", cell: ({ row }) => formatNumber(row.original.volume), meta: right },
+      {
+        // The next step for a keyword: which of its pages real searchers land on, and how often.
+        id: "searchConsole",
+        enableSorting: false,
+        enableGlobalFilter: false,
+        header: () => <span className="sr-only">Search Console</span>,
+        cell: ({ row }) => (
+          <Link href={`/gsc/query?q=${encodeURIComponent(row.original.keyword)}`} prefetch={false} className="text-xs whitespace-nowrap text-muted underline-offset-4 hover:text-fg hover:underline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            Pages in Search Console
+          </Link>
+        ),
+        meta: right,
+      },
     ],
     [],
   );

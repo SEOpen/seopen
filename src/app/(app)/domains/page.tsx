@@ -11,8 +11,9 @@ import { Trend } from "@/components/ui/trend";
 import { locationName } from "@/lib/dataforseo/locations";
 import { formatNumber, formatPct } from "@/lib/format";
 import { CHANGES_NOTE, domainFigures, domainSentence } from "@/modules/domains/brief";
-import { DomainBriefing, DomainSource, LookedUpNote } from "@/modules/domains/components/brief-view";
+import { DomainBriefing, DomainStatus, LookedUpNote } from "@/modules/domains/components/brief-view";
 import { DomainEmpty } from "@/modules/domains/components/domain-empty";
+import { DomainStart } from "@/modules/domains/components/domain-start";
 import { MiniTable } from "@/modules/domains/components/mini-table";
 import { PositionBars } from "@/modules/domains/components/position-bars";
 import { domainContext, domainTabs, holdToQuote, lookupOf, type DomainContext } from "@/modules/domains/context";
@@ -22,10 +23,10 @@ import { competitorRows, distribution, historySeries, kpis, pageRows, rankedRows
 import type { CompetitorsResult, HistoryResult, PagesResult, RankedKeywordsResult, RankOverviewResult } from "@/modules/domains/types";
 import { CountryDataNote, NotLoaded, ResearchForm, RunPrompt, RunRest } from "@/modules/keywords/components/research-ui";
 import { loadOnce, pendingCost, settle } from "@/modules/keywords/dfs";
-import { INTENT_SHORT, intentTone } from "@/modules/keywords/format";
+import { intentTone } from "@/modules/keywords/format";
 import { href } from "@/modules/keywords/market";
 
-export const metadata = { title: "Domain analysis" };
+export const metadata = { title: "Domain research" };
 
 function specs(c: DomainContext) {
   return {
@@ -57,29 +58,31 @@ export default async function DomainsPage({ searchParams }: PageProps<"/domains"
   const untouched = waiting && cost === fullCost;
   // With a domain in hand, the page leads on its report or its Run, so looking up another one is secondary.
   const form = <ResearchForm action="/domains" q={c.q || c.invalid || ""} placeholder="Domain, e.g. example.com" locationCode={c.m.locationCode} costUsd={left} freshUsd={fullCost} ceiling hidden={{ quoted }} quiet={!!s} refused={c.refused} />;
-  const saved = "You pay per row returned, so a lookup can cost less than this, never more. The numbers, top keywords, pages and competitors stay saved for 7 days, so reopening them is free. The 2-year history costs 10 times the normal rate, and stays saved for up to 30 days: it updates when a new month starts.";
-  const note = <CountryDataNote project={c.project} locationCode={c.m.locationCode} what="Domain analysis measures" />;
+  const saved = "You pay per row returned, so a lookup can cost less than this, never more. The 2-year history costs 10 times the normal rate.";
+  // What one lookup puts on this page, for the start of it. Each line is a section drawn below.
+  const shows = [
+    "Estimated monthly traffic from Google, the keywords the domain ranks for and what that traffic would cost as ads.",
+    "Its top keywords and top pages by traffic, and the sites that rank for the same keywords.",
+    "Two years of traffic and keyword history, and how its keywords spread across Google's positions.",
+  ];
+  const note = <CountryDataNote project={c.project} locationCode={c.m.locationCode} what="Domain research measures" />;
 
   return (
     <>
-      <PageHeader
-        title="Domain analysis"
-        description={
-          s ? (
-            <DomainSource text={`Estimated Google rankings and traffic for ${c.q} in ${location}.`} loads={() => [loadOnce<RankOverviewResult>(s.overview, opts(c))]} />
-          ) : (
-            `Estimated Google keywords, traffic, top pages and competitors for any domain, in ${location}.`
-          )
-        }
-        actions={s && !c.free ? form : undefined}
-      />
+      <PageHeader title="Domain research" description="Estimated Google traffic, ranking keywords, top pages and similar sites for any domain, yours or a competitor's." actions={s && !c.free ? form : undefined} />
       <ModuleTabs tabs={domainTabs(c.q, c.m.locationCode)} />
+      {/* The page opens on the project's own domain, which its name doesn't say. */}
+      <DomainStatus
+        items={[c.isProject ? `${c.q}, your own site, until you look up another` : c.q, location, "Kept 7 days, the history up to 30"]}
+        loads={s ? () => [loadOnce<RankOverviewResult>(s.overview, opts(c))] : undefined}
+      />
       {c.free && (!s || untouched) ? (
         <PlanFeature module="domains" />
       ) : !s ? (
         <>
           {note}
-          <DomainEmpty invalid={c.invalid} title="Analyze a domain" description="Enter any domain to see its estimated organic traffic, ranking keywords, top pages and competitors." action={form} />
+          <DomainEmpty invalid={c.invalid} title="Look up a domain" description="Enter any domain. The price is on the button, and nothing is spent until you press it." action={form} />
+          <DomainStart c={c} path="/domains" shows={shows} />
         </>
       ) : (
         <>
@@ -87,6 +90,7 @@ export default async function DomainsPage({ searchParams }: PageProps<"/domains"
             <>
               {note}
               <RunPrompt title={`Look up ${c.q}`} description={saved} href={href("/domains", { q: c.q, loc: c.m.locationCode, run: 1 })} costUsd={cost} ceiling refused={c.refused} />
+              <DomainStart c={c} path="/domains" shows={shows} />
             </>
           )}
           {!untouched && (
@@ -246,7 +250,7 @@ async function TopKeywords({ c }: { c: DomainContext }) {
                 </Link>
               ),
             },
-            { label: "Intent", isEmpty: (r) => !r.intent, render: (r) => (r.intent ? <Badge tone={intentTone(r.intent)} title={r.intent}>{INTENT_SHORT[r.intent] ?? r.intent}</Badge> : null) },
+            { label: "Intent", isEmpty: (r) => !r.intent, render: (r) => (r.intent ? <Badge tone={intentTone(r.intent)} className="capitalize">{r.intent}</Badge> : null) },
             { label: "Position", align: "right", render: (r) => r.position },
             { label: "Volume", align: "right", isEmpty: (r) => r.volume == null, render: (r) => formatNumber(r.volume) },
             { label: "Traffic", align: "right", render: (r) => formatNumber(Math.round(r.traffic)) },
@@ -303,7 +307,7 @@ async function TopCompetitors({ c }: { c: DomainContext }) {
   const own = overview.state === "ready" ? (overview.results[0]?.items?.[0]?.metrics.organic?.count ?? null) : null;
   const rows = data.state === "ready" ? competitorRows(data.results[0]?.items, c.q, own).slice(0, 8) : [];
   return (
-    <Section title="Organic competitors" description="Domains that rank for the same keywords" actions={<ViewAll path="/domains/competitors" c={c} />}>
+    <Section title="Similar sites" description={`Domains that rank for the same keywords. Overlap is the share of ${c.q}'s keywords the other site also ranks for.`} actions={<ViewAll path="/domains/competitors" c={c} />}>
       {data.state === "idle" ? (
         <NotLoaded costUsd={data.estUsd} ceiling />
       ) : (
@@ -319,7 +323,7 @@ async function TopCompetitors({ c }: { c: DomainContext }) {
               className: "w-1/3 min-w-32",
               isEmpty: (r) => !r.overlap,
               render: (r) => (
-                <span className="flex items-center gap-2" title={`${formatPct(r.overlap, 0)} of ${c.q}'s keywords`}>
+                <span className="flex items-center gap-2">
                   <span className="h-1.5 min-w-16 flex-1 rounded-sm bg-surface-2">
                     <span className="block h-full rounded-sm bg-secondary" style={{ width: `${r.overlap * 100}%` }} />
                   </span>

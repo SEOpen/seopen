@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
-import { ButtonLink } from "@/components/ui/button";
+import { ButtonLink, buttonVariants } from "@/components/ui/button";
+import { FoldedForm } from "@/components/ui/folded-form";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { Label, Select } from "@/components/ui/input";
+import { MetricHelp } from "@/components/ui/metric-help";
 import { PageHeader } from "@/components/ui/page-header";
 import { PlanFeature, PlanFeatureCard } from "@/components/ui/plan-feature";
 import { Section } from "@/components/ui/section";
@@ -22,10 +24,11 @@ import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
 import { listBusinesses } from "@/modules/local/queries";
 import { firstCheckSentence, pointsNotConfirmed, rankFigures, rankSentence, trendNote } from "@/modules/rank/brief";
 import { AddKeywordsForm } from "@/modules/rank/components/add-keywords";
-import { CheckNowButtons, lastCheckedLabel, latestFailure, PlaceNotice, placeParams, RangePicker, RankTabs, RunStatus } from "@/modules/rank/components/chrome";
+import { CheckNowButtons, latestFailure, PlaceNotice, placeParams, RangePicker, RankStatusLine, RankTabs, RunStatus } from "@/modules/rank/components/chrome";
 import { MetricChart, type ChartMetric } from "@/modules/rank/components/metric-chart";
 import { RankingsTable } from "@/modules/rank/components/rankings-table";
 import { featureLabel } from "@/modules/rank/features";
+import { RANK_HELP } from "@/modules/rank/help";
 import { BUCKETS, volumeCostNote } from "@/modules/rank/metrics";
 import { briefingKind, buildOverview, parseFilters, type Overview } from "@/modules/rank/overview";
 import { listSavedLists, loadDepthHint, loadResultsToCarry, loadTracker, parseRange, resolveWindow, type SavedList } from "@/modules/rank/queries";
@@ -51,6 +54,7 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
   const o = buildOverview(state.keywords, results, filters, averages, win?.start);
   const active = state.keywords.filter((k) => k.active).length;
   const devices = [...new Set(state.keywords.map((k) => k.device))].join(" + ") || "desktop";
+  const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const filterParams = Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) as Record<string, string>;
   const placeQuery = placeParams(state.place);
   const filterCount = Object.keys(filterParams).length;
@@ -83,19 +87,22 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
     <>
       <PageHeader
         title="Rankings"
-        description={
-          <>
-            Google {state.place.name} · {devices} · {formatNumber(active)} keyword{active === 1 ? "" : "s"} · {free && !state.lastRun ? "not checked on the Free plan" : lastCheckedLabel(state, timeZone)}
-          </>
-        }
+        description={`Where ${project.domain} ranks on Google for the keywords you track, and how that changed.`}
         actions={
           <>
             {active > 0 && <RangePicker path="/rank" range={range} params={{ ...filterParams, ...placeQuery }} />}
+            {/* Opens the form folded above the table. A plain anchor, so the browser's hashchange opens it. With nothing tracked the form is already open. */}
+            {active > 0 && !free && (
+              <a href="#add-keywords" className={buttonVariants({ variant: "ghost" })}>
+                Add keywords
+              </a>
+            )}
             <CheckNowButtons project={project} state={state} />
           </>
         }
       />
       <RankTabs hasResults={state.dates.length > 0} />
+      <RankStatusLine state={state} items={[capitalize(devices), `${formatNumber(active)} keyword${active === 1 ? "" : "s"}`]} />
       <RunStatus state={state} />
       {/* Reading an older place is different: every number below is about it, so that callout stays on top. */}
       {!state.place.current && placeNotice}
@@ -154,13 +161,23 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
           )}
           {placeNotes}
 
+          {/* Folded above the table, where the header's Add keywords points, so the numbers stay first. Free keeps its plan card under the table. */}
+          {!free && (
+            <FoldedForm id="add-keywords" title="Add keywords" description={addKeywordsHint(showCost, project.cityCode != null)} className="panel mt-6 mb-4">
+              <AddKeywordsForm projectId={project.id} lists={lists} />
+            </FoldedForm>
+          )}
           <Filters o={o} range={range} filters={filterParams} place={placeQuery.place} clearHref={clearHref} />
           {briefing === "results" && filterCount > 0 && (
             <p className="mb-2 text-xs text-muted">
               Filtered to {o.rows.length} of {o.totalRows} keywords. The numbers above follow the filter.
             </p>
           )}
-          <RankingsTable rows={o.rows} projectId={project.id} checkFailed={checkFailed} volumePlace={trackedPlaceName(project)} linkParams={{ range: String(range), ...(placeQuery.place ? { place: placeQuery.place } : {}) }} />
+          {o.rows.length === 0 && filterCount > 0 ? (
+            <EmptyState level={3} title="No keywords match this filter" description={briefing === "no-match" ? "The numbers above cover all your keywords." : undefined} action={<ButtonLink href={clearHref} variant="secondary">Clear the filter</ButtonLink>} />
+          ) : (
+            <RankingsTable rows={o.rows} projectId={project.id} checkFailed={checkFailed} volumePlace={trackedPlaceName(project)} linkParams={{ range: String(range), ...(placeQuery.place ? { place: placeQuery.place } : {}) }} />
+          )}
 
           {o.series.length > 0 && (
             <Section title="Trend" description={[`${o.improved} improved · ${o.declined} declined in this range`, trendNote(o.end)].filter(Boolean).join(" · ")}>
@@ -168,33 +185,11 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
             </Section>
           )}
 
-          <div className="mt-8 grid items-start gap-6 @3xl/main:grid-cols-2">
-            {free ? <PlanFeatureCard title="Add keywords" module="rank" /> : <AddKeywords projectId={project.id} lists={lists} showCost={showCost} city={project.cityCode != null} />}
-            <Card>
-              <CardHeader title="How these numbers work" />
-              <CardBody className="space-y-2 text-sm text-secondary">
-                <p>
-                  <strong className="font-medium text-fg">Visibility</strong> is the share of clicks your positions would get, where 100% means ranking #1 for every keyword. Each keyword counts the same, however often it&apos;s searched.
-                </p>
-                <p>
-                  <strong className="font-medium text-fg">Est. traffic</strong> is the visits a month your positions would bring: how often each keyword is searched, times the share of searchers who usually click that position.
-                </p>
-                <p>
-                  <strong className="font-medium text-fg">Share of voice</strong> is visibility weighted by how often each keyword is searched: your share of all clicks on the first two pages of Google for these keywords. Compare sites on the{" "}
-                  <Link href="/rank/competitors" className="text-accent hover:underline">
-                    Competitors
-                  </Link>{" "}
-                  tab.
-                </p>
-                <p>Tracked position only counts keywords where your site shows up in the results checked.</p>
-                {o.features.length > 0 && (
-                  <p>
-                    <strong className="font-medium text-fg">Result features</strong> are the extras on a results page beyond the usual links, like People also ask, videos or a map.
-                  </p>
-                )}
-              </CardBody>
-            </Card>
-          </div>
+          {free && (
+            <div className="mt-8 max-w-2xl">
+              <PlanFeatureCard title="Add keywords" module="rank" />
+            </div>
+          )}
         </>
       )}
     </>
@@ -205,17 +200,20 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
 function AlsoCounted({ o }: { o: Overview }) {
   const end = o.end!;
   // The note says how much of a number rests on positions no look confirmed, at the number's own precision.
-  const items: [string, string, string?][] = [
+  const items: [label: string, value: string, note?: string, help?: string][] = [
     ["Top 3", formatNumber(end.top3)],
     ["Top 20", formatNumber(end.top20)],
-    ["Share of voice", formatPct(end.shareOfVoice, 2), pointsNotConfirmed(end.shareOfVoiceNotConfirmed, 2)],
+    ["Share of voice", formatPct(end.shareOfVoice, 2), pointsNotConfirmed(end.shareOfVoiceNotConfirmed, 2), RANK_HELP.shareOfVoice],
   ];
   if (o.ai) items.push(["AI Overviews citing you", `${o.ai.cited} of ${o.ai.present}`]);
   return (
     <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
-      {items.map(([label, value, note]) => (
+      {items.map(([label, value, note, help]) => (
         <div key={label} className="flex items-baseline gap-1.5">
-          <dt>{label}</dt>
+          <dt className="flex items-center gap-1">
+            {label}
+            {help && <MetricHelp label={label}>{help}</MetricHelp>}
+          </dt>
           <dd className="data text-fg">{value}</dd>
           {note && <dd>{note}</dd>}
         </div>
@@ -329,10 +327,13 @@ function Filters({ o, range, filters, place, clearHref }: { o: Overview; range: 
   );
 }
 
+/** What the add form takes, said beside its name. */
+const addKeywordsHint = (showCost: boolean, city: boolean) => `One per line or comma separated, or pick a saved list from Keyword research. Volumes load in the background${showCost ? ` (${volumeCostNote(city)})` : ""}.`;
+
 function AddKeywords({ projectId, lists, showCost, city }: { projectId: number; lists: SavedList[]; showCost: boolean; city: boolean }) {
   return (
     <Card>
-      <CardHeader title="Add keywords" description={`One per line or comma separated, or pick a saved list from Keyword research. Volumes load in the background${showCost ? ` (${volumeCostNote(city)})` : ""}.`} />
+      <CardHeader title="Add keywords" description={addKeywordsHint(showCost, city)} />
       <CardBody>
         <AddKeywordsForm projectId={projectId} lists={lists} />
       </CardBody>

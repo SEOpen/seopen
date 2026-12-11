@@ -3,7 +3,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DOCS_ORDER } from "@/lib/docs";
 import { rules } from "@/plan-policy/rules";
-import { adminNav, withAdminExtra, appNav, appPalette, filterPalette, NAV_MODULES, pageProjectId, resolveCurrentId, type NavGroup } from "./nav-model";
+import { existsSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { MOVED_ROUTES } from "@/lib/moved-routes";
+import { adminNav, withAdminExtra, appNav, appPalette, breadcrumbs, filterPalette, moduleTabs, NAV_MODULES, pageProjectId, PALETTE_PATHS, resolveCurrentId, type NavGroup } from "./nav-model";
 
 const lit = (groups: NavGroup[]) => groups.flatMap((g) => g.items).filter((i) => i.active).map((i) => i.label);
 const labels = (groups: NavGroup[]) => groups.flatMap((g) => g.items.map((i) => i.label));
@@ -29,8 +32,8 @@ describe("resolveCurrentId", () => {
 describe("pageProjectId", () => {
   const ids = [3, 5];
   it("is the current project on a module's pages", () => {
-    for (const path of ["/rank", "/rank/pages", "/audit/issues/x", "/gsc/queries", "/ga4", "/ai", "/local", "/backlinks/links"]) {
-      expect(pageProjectId(path, ids, 5)).toBe(5);
+    for (const page of ["/rank", "/rank/pages", "/audit/issues/x", "/gsc/queries", "/analytics", "/ai", "/ai/google", "/indexing/inspect", "/competitors", "/content/briefs/4", "/local", "/backlinks/links"]) {
+      expect(pageProjectId(page, ids, 5)).toBe(5);
     }
   });
   it("is the project a URL names, even when another one is current", () => {
@@ -42,8 +45,8 @@ describe("pageProjectId", () => {
     expect(pageProjectId("/projects/99/settings", ids, 5)).toBeNull();
   });
   it("is nothing on account pages and research that needs no project", () => {
-    for (const path of ["/billing", "/settings", "/docs", "/docs/features/rankings", "/agents", "/projects", "/projects/new", "/keywords", "/keywords/lists", "/domains/gap"]) {
-      expect(pageProjectId(path, ids, 5)).toBeNull();
+    for (const page of ["/billing", "/settings", "/docs", "/docs/features/rankings", "/agents", "/projects", "/projects/new", "/keywords", "/keywords/lists", "/domains/gap"]) {
+      expect(pageProjectId(page, ids, 5)).toBeNull();
     }
   });
   it("doesn't take a path that only starts like a module for it", () => {
@@ -56,24 +59,42 @@ describe("pageProjectId", () => {
 });
 
 describe("appNav", () => {
-  it("groups the modules by category, in order, with your own data before research", () => {
+  it("groups the modules by the question they answer, in order", () => {
     const nav = appNav({ count: 2, currentId: 3, pathname: "/" });
     expect(nav.map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
       [undefined, ["All projects", "Overview"]],
-      ["Domain", ["Site audit", "Fixes", "Backlinks", "Domain analysis"]],
-      ["SEO", ["Rankings", "Search Console", "Analytics", "Keyword research"]],
-      ["Local", ["Local SEO"]],
-      ["AI", ["AI visibility", "MCP"]],
-      [undefined, ["Alerts", "Project settings"]],
+      ["Site health", ["Site audit", "Fixes", "Indexing"]],
+      ["Rankings", ["Rankings", "Keyword research", "Local SEO"]],
+      ["Search performance", ["Search Console", "Analytics"]],
+      ["AI", ["AI visibility", "Google AI"]],
+      ["Competitors", ["Competitors", "Domain research", "Backlinks"]],
+      ["Content", ["Content briefs", "Page refresh"]],
+      [undefined, ["Alerts", "Agents", "Settings"]],
     ]);
   });
   it("with no projects, keeps only what needs none, under its own category", () => {
     const nav = appNav({ count: 0, currentId: null, pathname: "/" });
     expect(nav.map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
-      ["Domain", ["Domain analysis"]],
-      ["SEO", ["Keyword research"]],
-      ["AI", ["MCP"]],
+      ["Rankings", ["Keyword research"]],
+      ["Competitors", ["Domain research"]],
+      [undefined, ["Agents"]],
     ]);
+  });
+  it("gives every row its own label and address", () => {
+    const rows = appNav({ count: 2, currentId: 3, pathname: "/" }).flatMap((g) => g.items);
+    expect(new Set(rows.map((r) => r.label)).size).toBe(rows.length);
+    expect(new Set(rows.map((r) => r.href)).size).toBe(rows.length);
+  });
+  it("lights the row with the longest address that holds the page, and only that one", () => {
+    const on = (pathname: string) => lit(appNav({ count: 2, currentId: 3, pathname }));
+    expect(on("/ai")).toEqual(["AI visibility"]);
+    expect(on("/ai/prompts/7")).toEqual(["AI visibility"]);
+    expect(on("/ai/google")).toEqual(["Google AI"]);
+    expect(on("/content/briefs/new")).toEqual(["Content briefs"]);
+    expect(on("/content/refresh")).toEqual(["Page refresh"]);
+    expect(on("/competitors/teardowns/2")).toEqual(["Competitors"]);
+    expect(on("/indexing/indexnow")).toEqual(["Indexing"]);
+    expect(on("/agents")).toEqual(["Agents"]);
   });
   it("with one project, has no All projects and lights Overview on /", () => {
     const nav = appNav({ count: 1, currentId: 3, pathname: "/" });
@@ -84,14 +105,15 @@ describe("appNav", () => {
   it("with two projects, lights All projects on / and Overview on the project", () => {
     expect(lit(appNav({ count: 2, currentId: 3, pathname: "/" }))).toEqual(["All projects"]);
     expect(lit(appNav({ count: 2, currentId: 3, pathname: "/projects/3" }))).toEqual(["Overview"]);
-    expect(lit(appNav({ count: 2, currentId: 3, pathname: "/projects/3/setup" }))).toEqual(["Overview"]);
   });
-  it("points Project settings at this project and lights only it there", () => {
+  it("points Settings at this project and lights only it there, and on guided setup, which is one of them", () => {
     const nav = appNav({ count: 2, currentId: 3, pathname: "/projects/3/settings" });
-    expect(item(nav, "Project settings")?.href).toBe("/projects/3/settings");
-    expect(lit(nav)).toEqual(["Project settings"]);
+    expect(item(nav, "Settings")?.href).toBe("/projects/3/settings");
+    expect(lit(nav)).toEqual(["Settings"]);
+    expect(lit(appNav({ count: 2, currentId: 3, pathname: "/projects/3/setup" }))).toEqual(["Settings"]);
+    expect(lit(appNav({ count: 2, currentId: 3, pathname: "/projects/3/settings/connections" }))).toEqual(["Settings"]);
   });
-  it("calls the row what the page calls itself", () => {
+  it("leaves the page saying whose settings they are, since the workspace has its own", () => {
     const page = readFileSync(fileURLToPath(new URL("../../app/(app)/projects/[id]/settings/page.tsx", import.meta.url)), "utf8");
     expect(page).toContain(`<PageHeader title="Project settings"`);
     expect(page).toContain(`metadata = { title: "Project settings" }`);
@@ -122,14 +144,24 @@ describe("appNav", () => {
     const nav = appNav({ count: 1, currentId: 3, pathname: "/", notIncluded: ["rank", "keywords"] });
     const marked = nav.flatMap((g) => g.items).filter((i) => i.badge);
     // A copy without plans includes everything, and says nothing even if asked.
-    expect(marked.map((i) => i.label)).toEqual(rules.notIncludedLabel ? ["Rankings", "Keyword research"] : []);
+    // Content briefs was a page of Keyword research, so it carries that module's mark.
+    expect(marked.map((i) => i.label)).toEqual(rules.notIncludedLabel ? ["Rankings", "Keyword research", "Content briefs"] : []);
     for (const i of marked) expect(i.badge).toBe(rules.notIncludedLabel);
     expect(appNav({ count: 1, currentId: 3, pathname: "/" }).flatMap((g) => g.items).some((i) => i.badge)).toBe(false);
   });
-  it("never locks AI visibility, whose Search Console part is on every plan", () => {
+  it("never locks the AI rows, whose Search Console part is on every plan", () => {
     const nav = appNav({ count: 1, currentId: 3, pathname: "/", notIncluded: ["ai", "rank"] });
     expect(item(nav, "AI visibility")?.badge).toBeUndefined();
+    expect(item(nav, "Google AI")?.badge).toBeUndefined();
     expect(item(nav, "Rankings")?.badge).toBe(rules.notIncludedLabel || undefined);
+  });
+  it("gives a page that got its own row the plan mark of the module it was a page of", () => {
+    const nav = appNav({ count: 1, currentId: 3, pathname: "/", notIncluded: ["keywords", "fixes", "google"] });
+    for (const label of ["Content briefs", "Page refresh", "Indexing"]) expect(item(nav, label)?.badge, label).toBe(rules.notIncludedLabel || undefined);
+  });
+  it("never locks a row no plan gates: the competitor list, agents, alerts and settings", () => {
+    const nav = appNav({ count: 1, currentId: 3, pathname: "/", notIncluded: [...NAV_MODULES] });
+    for (const label of ["Competitors", "Agents", "Alerts", "Settings"]) expect(item(nav, label)?.badge).toBeUndefined();
   });
   it("asks the plan about every module it lists, and nothing that isn't one", () => {
     expect(NAV_MODULES).toEqual(expect.arrayContaining(["audit", "fixes", "google", "ga4", "rank", "keywords", "local", "ai", "backlinks", "domains"]));
@@ -170,11 +202,27 @@ describe("the palette", () => {
   });
   it("matches every word across the label and hint", () => {
     const found = filterPalette(groups, "search pages").flatMap((g) => g.entries);
-    expect(found.map((e) => e.href)).toEqual(["/gsc/pages"]);
+    expect(found.map((e) => e.href)).toEqual(["/gsc/pages", "/domains/pages"]);
+    expect(filterPalette(groups, "console pages").flatMap((g) => g.entries).map((e) => e.href)).toEqual(["/gsc/pages"]);
   });
-  it("calls Domain analysis's pages what its tab does", () => {
-    const entry = groups.flatMap((g) => g.entries).find((e) => e.href === "/domains/pages");
-    expect(entry).toMatchObject({ label: "Top pages", hint: "Domain analysis" });
+  it("calls a module's pages what its tab does, under the module's name", () => {
+    const entry = (href: string) => groups.flatMap((g) => g.entries).find((e) => e.href === href);
+    expect(entry("/domains/pages")).toMatchObject({ label: "Top pages", hint: "Domain research" });
+    expect(entry("/backlinks/pages")).toMatchObject({ label: "Most-linked pages", hint: "Backlinks" });
+    expect(entry("/ai/actions")).toMatchObject({ label: "Actions", hint: "AI visibility" });
+    expect(entry("/competitors/teardowns")).toMatchObject({ label: "Teardowns", hint: "Competitors" });
+    for (const m of ["/audit", "/fixes", "/rank", "/gsc", "/ai", "/backlinks", "/domains", "/keywords", "/indexing", "/competitors", "/analytics"]) {
+      for (const t of moduleTabs(m).slice(1)) expect(entry(t.href)?.label, t.href).toBe(t.label);
+    }
+  });
+  it("finds a page by a name it used to have", () => {
+    const found = (query: string) => filterPalette(groups, query).flatMap((g) => g.entries.map((e) => e.href));
+    expect(found("mcp")).toContain("/agents");
+  });
+  it("offers All projects only to a workspace with several", () => {
+    const paths = (projects: { id: number; name: string; domain: string }[]) => appPalette({ projects, owner: false }).flatMap((g) => g.entries.map((e) => e.href));
+    expect(paths([{ id: 3, name: "Mill Town", domain: "milltown.example" }])).not.toContain("/");
+    expect(paths([{ id: 3, name: "Mill Town", domain: "milltown.example" }, { id: 5, name: "High Plains", domain: "highplains.example" }])).toContain("/");
   });
   it("finds a project by domain and drops empty groups", () => {
     const out = filterPalette(groups, "milltown");
@@ -195,13 +243,13 @@ describe("the palette", () => {
     });
     it("offers this project's pages first and the projects after them, with nothing typed", () => {
       expect(current.map((g) => g.label)).toEqual(["This project", "Projects", "Pages", "Docs"]);
-      expect(current[0].entries.map((e) => e.label)).toEqual(["Overview", "Site audit", "Fixes", "Backlinks", "Rankings", "Search Console", "Analytics", "Local SEO", "AI visibility", "High Plains settings", "Guided setup", "Alerts"]);
+      expect(current[0].entries.map((e) => e.label)).toEqual(["Overview", "Site audit", "Fixes", "Indexing", "Rankings", "Local SEO", "Search Console", "Analytics", "AI visibility", "Google AI", "Competitors", "Backlinks", "Content briefs", "Page refresh", "High Plains settings", "Guided setup", "Alerts"]);
       expect(current[0].entries[0].href).toBe("/projects/5");
     });
     it("still searches everything, with each page listed once", () => {
-      expect(hrefs("rankings")).toEqual(["/rank", "/rank/competitors", "/rank/pages", "/rank/cannibalization", "/rank/settings", "/docs/features/rankings"]);
+      expect(hrefs("rankings")).toEqual(["/rank", "/rank/competitors", "/rank/pages", "/rank/competing-pages", "/rank/checks", "/rank/settings", "/docs/features/rankings"]);
       expect(hrefs("mill")).toEqual(["/projects/3"]);
-      expect(hrefs("domain analysis")).toContain("/domains/pages");
+      expect(hrefs("domain research")).toContain("/domains/pages");
       const pages = current.filter((g) => g.label !== "Projects" && g.label !== "Docs").flatMap((g) => g.entries.map((e) => e.href));
       expect(new Set(pages).size).toBe(pages.length);
       const everyPage = groups.find((g) => g.label === "Pages")!.entries.map((e) => e.href);
@@ -248,5 +296,106 @@ describe("the palette", () => {
       // Plausible is the owner's for now (src/modules/plausible/gate.ts), so the search doesn't offer it.
       expect(found("plausible")).toEqual([]);
     });
+  });
+});
+
+/** Every page folder under a route group, as the address it serves: no groups, no private folders. */
+function pagePaths(dir: string, at = ""): string[] {
+  if (!existsSync(dir)) return [];
+  const out: string[] = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.isFile() && e.name === "page.tsx") out.push(at || "/");
+    if (e.isDirectory() && !e.name.startsWith("_")) out.push(...pagePaths(path.join(dir, e.name), e.name.startsWith("(") ? at : `${at}/${e.name}`));
+  }
+  return out;
+}
+
+describe("the palette and the route folders", () => {
+  const APP = path.join(process.cwd(), "src/app/(app)");
+  /**
+   * Pages Cmd+K leaves out on purpose: each needs something in its address first, or isn't a
+   * destination. A new page belongs in the sidebar's table (and so in Cmd+K) or here with its reason.
+   */
+  const NOT_OFFERED: Record<string, string> = {
+    "/gsc/page": "one page's drilldown: needs ?url=",
+    "/gsc/query": "one query's drilldown: needs ?q=",
+    "/projects": "redirects to /",
+    "/dev/cards": "the card preview, for development only",
+  };
+  const staticPages = pagePaths(APP).filter((p) => !p.includes("["));
+
+  it("offers every page that needs nothing in its address", () => {
+    const missing = staticPages.filter((p) => !PALETTE_PATHS.includes(p) && !(p in NOT_OFFERED));
+    expect(missing).toEqual([]);
+  });
+  it("offers only pages that exist, apart from the docs and a cloud copy's own pages", () => {
+    // /docs is the marketing site's; the plans page is in a copy with plans, whose folder a public tree lacks.
+    const elsewhere = new Set(["/docs", ...(rules.plansHref ? [rules.plansHref] : [])]);
+    expect(PALETTE_PATHS.filter((p) => !staticPages.includes(p) && !elsewhere.has(p))).toEqual([]);
+  });
+  it("keeps its list of exceptions to pages that are still there", () => {
+    expect(Object.keys(NOT_OFFERED).filter((p) => !staticPages.includes(p))).toEqual([]);
+  });
+  it("offers each page once", () => {
+    expect(new Set(PALETTE_PATHS).size).toBe(PALETTE_PATHS.length);
+  });
+  it("has a page behind every tab, and no tab at an address that moved", () => {
+    const moved = new Set(MOVED_ROUTES.map((r) => r.source));
+    for (const m of ["/audit", "/fixes", "/rank", "/gsc", "/ai", "/backlinks", "/domains", "/keywords", "/indexing", "/competitors", "/analytics"]) {
+      for (const t of moduleTabs(m)) {
+        expect(staticPages, t.href).toContain(t.href);
+        expect(moved.has(t.href), t.href).toBe(false);
+      }
+    }
+  });
+  it("leaves no page at an address that moved", () => {
+    const all = pagePaths(APP);
+    for (const r of MOVED_ROUTES) if (!r.source.includes(":")) expect(all, r.source).not.toContain(r.source);
+  });
+});
+
+describe("breadcrumbs", () => {
+  const project = { id: 3, name: "Mill Town" };
+  it("names the project alone on its Overview", () => {
+    expect(breadcrumbs("/projects/3", project)).toEqual([{ label: "Mill Town" }]);
+  });
+  it("puts a project's own pages under it", () => {
+    expect(breadcrumbs("/projects/3/settings", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Settings" }]);
+    expect(breadcrumbs("/projects/3/setup", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Settings", href: "/projects/3/settings" }, { label: "Guided setup" }]);
+    expect(breadcrumbs("/projects/3/settings/connections", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Settings", href: "/projects/3/settings" }, { label: "Connections" }]);
+    expect(breadcrumbs("/projects/3/alerts", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Alerts" }]);
+  });
+  it("names the project, then the module, on a module's first page", () => {
+    expect(breadcrumbs("/rank", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Rankings" }]);
+    expect(breadcrumbs("/ai/google", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Google AI" }]);
+  });
+  it("adds the tab, and links the module back", () => {
+    expect(breadcrumbs("/rank/pages", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Rankings", href: "/rank" }, { label: "Pages" }]);
+    expect(breadcrumbs("/indexing/indexnow", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Indexing", href: "/indexing" }, { label: "IndexNow" }]);
+  });
+  it("ends a detail page on the list it belongs to, as a link back", () => {
+    expect(breadcrumbs("/rank/42", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Rankings", href: "/rank" }]);
+    expect(breadcrumbs("/ai/prompts/7", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "AI visibility", href: "/ai" }, { label: "Prompts", href: "/ai/prompts" }]);
+    expect(breadcrumbs("/competitors/teardowns/2", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Competitors", href: "/competitors" }, { label: "Teardowns", href: "/competitors/teardowns" }]);
+    expect(breadcrumbs("/content/briefs/new", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Content briefs", href: "/content/briefs" }]);
+  });
+  it("leaves the project out of research that needs none, and says nothing where the title says it all", () => {
+    expect(breadcrumbs("/keywords", project)).toEqual([]);
+    expect(breadcrumbs("/keywords/ideas", project)).toEqual([{ label: "Keyword research", href: "/keywords" }, { label: "Ideas" }]);
+    expect(breadcrumbs("/domains/gap", null)).toEqual([{ label: "Domain research", href: "/domains" }, { label: "Keyword gap" }]);
+  });
+  it("is empty on All projects, the account's pages and another project's address", () => {
+    for (const page of ["/", "/settings", "/billing", "/agents", "/projects/new", "/projects/9/settings", "/rankings"]) expect(breadcrumbs(page, project), page).toEqual([]);
+  });
+  it("leads a detail page back through the list it belongs to, though its address isn't under it", () => {
+    expect(breadcrumbs("/gsc/query", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Search Console", href: "/gsc" }, { label: "Queries", href: "/gsc/queries" }]);
+    expect(breadcrumbs("/gsc/page", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Search Console", href: "/gsc" }, { label: "Pages", href: "/gsc/pages" }]);
+  });
+  it("still names the module before the project is known", () => {
+    expect(breadcrumbs("/rank/pages", null)).toEqual([{ label: "Rankings", href: "/rank" }, { label: "Pages" }]);
+    expect(breadcrumbs("/rank", null)).toEqual([]);
+  });
+  it("never carries a query, because run spends", () => {
+    for (const page of ["/rank/pages", "/content/refresh", "/backlinks/review", "/projects/3/setup"]) for (const c of breadcrumbs(page, project)) expect(c.href ?? "").not.toContain("?");
   });
 });

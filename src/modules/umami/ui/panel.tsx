@@ -1,5 +1,6 @@
 import { ApiError } from "@/components/api-error";
 import { ActionForm } from "@/components/ui/action-form";
+import { ConnectionsLink } from "@/modules/analytics-source/ui/connections-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
@@ -65,16 +66,14 @@ function ConnectForm({ again, server }: { again?: boolean; server?: string | nul
   );
 }
 
-/** What the page says about Umami before its numbers, since the panel sits at the end of the page. */
+/** What the Analytics page says about Umami before its numbers. The panel itself is in Settings > Connections. */
 export function UmamiNotices({ project, connection }: { project: Project; connection: UmamiConnection }) {
   if (connection.state === "reauth" && project.umamiSite) {
     return (
       <div className="mb-4">
         <Callout tone="bad" title="Reconnect Umami">
           Umami stopped accepting this workspace&apos;s credential, so syncs are paused.{" "}
-          <a href="#umami" className="text-accent hover:underline">
-            Reconnect
-          </a>
+          <ConnectionsLink projectId={project.id} anchor="umami">Reconnect in Settings &gt; Connections</ConnectionsLink>
         </Callout>
       </div>
     );

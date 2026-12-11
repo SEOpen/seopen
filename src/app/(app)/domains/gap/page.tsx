@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Label, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { ResearchStart } from "@/components/ui/research-start";
 import { PlanFeature } from "@/components/ui/plan-feature";
 import { Section } from "@/components/ui/section";
 import { ModuleTabs } from "@/components/ui/tabs";
@@ -14,7 +15,8 @@ import { LOCATIONS, locationName } from "@/lib/dataforseo/locations";
 import { formatNumber } from "@/lib/format";
 import { listCompetitors, normalizeDomain } from "@/lib/projects";
 import { gapFigures, gapSentence } from "@/modules/domains/brief";
-import { DomainBriefing, DomainSource } from "@/modules/domains/components/brief-view";
+import { DomainBriefing, DomainStatus } from "@/modules/domains/components/brief-view";
+import { CompetitorSource } from "@/modules/domains/components/competitor-source";
 import { DomainEmpty } from "@/modules/domains/components/domain-empty";
 import { ViewLinks } from "@/modules/domains/components/view-links";
 import { domainContext, domainTabs, holdToQuote, lookupOf, type DomainContext } from "@/modules/domains/context";
@@ -31,6 +33,13 @@ import type { LookupQuote } from "@/modules/keywords/lookup-quote";
 import { href, param } from "@/modules/keywords/market";
 
 export const metadata = { title: "Keyword gap" };
+
+// What a comparison puts on this page, for the start of it.
+const SHOWS = [
+  "Keywords your competitors rank for and you do not, with each domain's best Google position.",
+  "Keywords where you rank below them, the ones you share, and the ones only you have.",
+  "Volume and difficulty for each keyword, and a way to save the ones you pick to a list.",
+];
 
 const MAX_OTHERS = 3;
 /** You and one competitor: the fewest domains a comparison looks up. */
@@ -51,7 +60,9 @@ export default async function GapPage({ searchParams }: PageProps<"/domains/gap"
   const rawTab = param(sp.tab);
   const tab: GapTab = rawTab && rawTab in GAP_TABS ? (rawTab as GapTab) : "missing";
   let others = parseVs(sp.vs, c.q);
-  if (!others.length && c.isProject && sp.vs === undefined) others = (await listCompetitors(c.scope!)).slice(0, MAX_OTHERS);
+  // With nothing typed, the project's own list stands in. It comes back in alphabetical order, and a comparison takes three.
+  const listed = !others.length && c.isProject && sp.vs === undefined ? await listCompetitors(c.scope!) : null;
+  if (listed) others = listed.slice(0, MAX_OTHERS);
   const domains = c.q ? [c.q, ...others] : [];
   const specs = domains.map((d) => rankedKeywordsSpec(d, c.m, limit));
   const cost = await pendingCost(specs, c.workspaceId);
@@ -69,51 +80,55 @@ export default async function GapPage({ searchParams }: PageProps<"/domains/gap"
 
   return (
     <>
-      <PageHeader
-        title="Domain analysis"
-        description={
-          canCompare ? (
-            <>
-              <DomainSource text={`The Google keywords of ${c.q} against ${others.join(", ")} in ${location}.`} loads={() => loadAll(c, domains, limit)} />
-              {showsResults && !c.free && (
-                <>
-                  {" "}
-                  <a href="#compare" className="text-accent hover:underline">
-                    Change the domains
-                  </a>
-                </>
-              )}
-            </>
-          ) : (
-            `Compare the Google keywords of up to four domains in ${location}.`
-          )
-        }
-      />
+      <PageHeader title="Keyword gap" description="Compare the Google keywords of up to four domains to find what competitors rank for and you do not." />
       <ModuleTabs tabs={domainTabs(c.q, c.m.locationCode)} />
+      <DomainStatus items={[canCompare ? `${c.q} against ${others.join(", ")}` : c.q, location, "Kept 7 days"]} loads={canCompare ? () => loadAll(c, domains, limit) : undefined} />
+      {canCompare && (
+        <CompetitorSource fromList={!!listed} listed={listed?.length ?? 0} max={MAX_OTHERS}>
+          {showsResults && !c.free && (
+            <>
+              {" · "}
+              <a href="#compare" className="text-accent underline-offset-3 hover:underline">
+                Change the domains
+              </a>
+            </>
+          )}
+        </CompetitorSource>
+      )}
       {/* Free has no research credits: it's told what Starter adds instead of offered a lookup it would refuse. */}
       {c.free && !showsResults ? (
         <PlanFeature module="domains" />
       ) : !c.q ? (
-        <DomainEmpty invalid={c.invalid} title="Pick domains to compare" description="Enter your domain and up to three competitors." action={form} />
+        <>
+          <DomainEmpty invalid={c.invalid} title="Pick domains to compare" description="Enter your domain and up to three competitors. The price is on the button, and nothing is spent until you press it." action={form} />
+          <ResearchStart showsTitle="What a comparison shows" shows={SHOWS} />
+        </>
       ) : !others.length ? (
-        <EmptyState
-          title="Add at least one competitor"
-          description={
-            <>
-              Type competitor domains below, or find them on the{" "}
-              <Link href={href("/domains/competitors", { q: c.q, loc: c.m.locationCode })} className="text-accent hover:underline">
-                Competitors
-              </Link>{" "}
-              tab and add them to the project.
-            </>
-          }
-          action={form}
-        />
+        <>
+          <EmptyState
+            title="Add at least one competitor"
+            description={
+              <>
+                Type competitor domains below for this comparison only. To keep them, add them on{" "}
+                <Link href="/competitors" className="text-accent hover:underline">
+                  Your competitors
+                </Link>
+                , or find them on the{" "}
+                <Link href={href("/domains/competitors", { q: c.q, loc: c.m.locationCode })} className="text-accent hover:underline">
+                  Similar sites
+                </Link>{" "}
+                tab. A comparison then starts from the first three on your list.
+              </>
+            }
+            action={form}
+          />
+          <ResearchStart showsTitle="What a comparison shows" shows={SHOWS} />
+        </>
       ) : cost > 0 && !c.run ? (
         <div className="flex flex-col gap-4">
           <RunPrompt
             title={`Look up the ${domains.length} domains`}
-            description={`Loads the top ${formatNumber(limit)} keywords by traffic for each domain that isn't saved yet (saved for 7 days). You pay per row returned.`}
+            description={`Loads the top ${formatNumber(limit)} keywords by traffic for each domain that isn't saved yet. You pay per row returned.`}
             href={href("/domains/gap", { ...base, tab, run: 1, quoted })}
             costUsd={cost}
             ceiling
@@ -122,6 +137,7 @@ export default async function GapPage({ searchParams }: PageProps<"/domains/gap"
           <Card>
             <CardBody>{form}</CardBody>
           </Card>
+          <ResearchStart showsTitle="What a comparison shows" shows={SHOWS} />
         </div>
       ) : (
         <>

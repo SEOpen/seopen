@@ -1,146 +1,69 @@
 import Link from "next/link";
 import { NoProject } from "@/components/require-project";
-import { Badge } from "@/components/ui/badge";
 import { Briefing } from "@/components/ui/briefing";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { CheckFailureCallout } from "@/components/ui/check-failure-callout";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { DataTable } from "@/components/ui/data-table";
-import { Figure, FigureStrip, FigureView } from "@/components/ui/figure";
+import { ButtonLink } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
-import { SpendConfirm } from "@/components/ui/spend-confirm";
+import { StatusLine } from "@/components/ui/status-line";
 import { checkGate } from "@/lib/billing/check-gate";
-import { isInternal, limitsFor, showsDollarCosts } from "@/lib/billing/gates";
-import { spendState } from "@/lib/billing/spend";
-import { failureAgain, failureLink, pageFailure, withoutRetryAdvice } from "@/lib/check-failure";
-import { CRAWL_CANCELLED, plainCrawlFailure, plainLighthouseFailure } from "@/lib/dataforseo/failure-copy";
-import { formatDateTimeZoned, formatNumber, formatShortDate, formatUsd } from "@/lib/format";
+import { isInternal } from "@/lib/billing/gates";
+import { pageFailure } from "@/lib/check-failure";
+import { formatDateTimeZoned, formatNumber } from "@/lib/format";
+import { jobRhythmWords } from "@/lib/job-schedule";
 import { getCurrentProject } from "@/lib/projects";
-import { mondayJobTime } from "@/lib/schedule";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
-import { ActionForm } from "@/components/ui/action-form";
-import { setWeekly, startLighthouse } from "@/modules/audit/actions";
-import { auditFigures, auditSentence, crawlExtent, crawlPoints, earlierCrawl, filledColumns, repeatedDays, wholeScore } from "@/modules/audit/brief";
-import { readAccessReport } from "@/modules/audit/access";
-import { AccessPanel } from "@/modules/audit/components/access-panel";
-import { AutoRefresh } from "@/modules/audit/components/auto-refresh";
+import { auditFigures, auditSentence, crawlExtent, crawlPoints, earlierCrawl, wholeScore } from "@/modules/audit/brief";
 import { AuditTabs, FixesNext, SeverityBadge, StatusBar, qs } from "@/modules/audit/components/bits";
-import { CrawlForm } from "@/modules/audit/components/crawl-form";
-import { CrawlProgress } from "@/modules/audit/components/crawl-progress";
+import { crawlFailureCallout } from "@/modules/audit/components/crawl-failure";
+import { CrawlAction, CrawlRun } from "@/modules/audit/components/crawl-run";
 import { CrawlTrend } from "@/modules/audit/components/crawl-trend";
 import { SiteWideNotices } from "@/modules/audit/components/site-wide-notices";
-import { LighthouseButton } from "@/modules/audit/components/lighthouse-button";
 import { activeCrawl, getSettings } from "@/modules/audit/crawl";
 import { auditFailure } from "@/modules/audit/failure";
-import { issueSummary, latestLighthouse, listCrawls, resolveCrawl, statusBreakdown, type IssueSummary } from "@/modules/audit/queries";
+import { issueSummary, listCrawls, resolveCrawl, statusBreakdown, type IssueSummary } from "@/modules/audit/queries";
 import { splitSiteWide } from "@/modules/audit/site-wide";
-import { CATEGORIES, SEVERITIES, SEVERITY_LABEL, type Category } from "@/modules/audit/taxonomy";
-import { estimateCrawlCost } from "@/modules/audit/transform";
+import { CATEGORIES, ISSUE_LIST, SEVERITIES, SEVERITY_LABEL, type Category } from "@/modules/audit/taxonomy";
 import { fixCounts, similarPairs } from "@/modules/fixes/queries";
 
 export const metadata = { title: "Site audit" };
 
-const CRAWL_PHASE: Record<string, string> = {
-  queued: "queued",
-  posting: "starting",
-  crawling: "running",
-  importing: "being imported",
-};
-
-const STATUS_WORD: Record<string, string> = {
-  queued: "Queued",
-  posting: "Starting",
-  crawling: "Running",
-  importing: "Saving results",
-  done: "Finished",
-  failed: "Failed",
-};
-
-const TRIGGER_WORD: Record<string, string> = { manual: "Started by hand", schedule: "Weekly re-crawl" };
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default async function AuditPage() {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
+  const scope = projectScope(project);
 
-  const [ws, gate, spend, timeZone, settings, running, { crawl, previous, all }, history, lighthouse] = await Promise.all([
-    currentWorkspace(),
-    checkGate(project.workspaceId),
-    spendState(project.workspaceId),
-    currentTimeZone(),
-    getSettings(projectScope(project)),
-    activeCrawl(projectScope(project)),
-    resolveCrawl(projectScope(project)),
-    listCrawls(projectScope(project), 30),
-    latestLighthouse(projectScope(project)),
-  ]);
-  const access = crawl ? readAccessReport(crawl.summary) : null;
-  const [summary, status, fixes, pairs] = crawl ? await Promise.all([issueSummary(crawl, previous), statusBreakdown(crawl), fixCounts(projectScope(project)), similarPairs(projectScope(project), crawl)]) : [null, null, null, null];
+  const [ws, gate, timeZone, settings, running, { crawl, previous, all }, [newest]] = await Promise.all([currentWorkspace(), checkGate(project.workspaceId), currentTimeZone(), getSettings(scope), activeCrawl(scope), resolveCrawl(scope), listCrawls(scope, 1)]);
+  const [summary, status, fixes, pairs] = crawl ? await Promise.all([issueSummary(crawl, previous), statusBreakdown(crawl), fixCounts(scope), similarPairs(scope, crawl)]) : [null, null, null, null];
   // Notices on nearly every page come from the shared template; they fold away so a new issue isn't buried under them.
   const issues = splitSiteWide(summary?.rows ?? [], crawl?.pagesCrawled);
   // The same reading as Overview, so a crawl someone cancelled isn't a failure here either.
-  const failure = pageFailure(auditFailure(history[0], project.id, timeZone), gate("audit", project.id));
-  const lastFailed = failure ? history[0] : null;
-  const crawlFailure = lastFailed && plainCrawlFailure(lastFailed.error);
-  // Customers' audits are covered by the plan: they see the page limit, not DataForSEO prices.
-  const showCost = showsDollarCosts(ws);
-  // The stored error is for the people who run SEOpen; everyone else gets the plain wording.
-  const rawErrors = isInternal(ws);
-  const planPages = limitsFor(ws).auditPages;
-  // A refusal the banner doesn't give (this week's Free audit used, a read-only project) shows on the form before a click, not after.
-  const startRefusal = spend.refusal ? null : gate("audit", project.id);
-  const recrawl = mondayJobTime("05:30", timeZone);
-  // The weekly crawl runs with these settings, about 4.33 times a month.
-  const weeklyCost = showCost ? formatUsd(estimateCrawlCost(settings) * 4.33) : null;
-  // Only what the columns need goes to the browser, so a customer's page never carries a dollar figure.
-  const historyRows = history.map((c) => ({
-    createdAt: c.createdAt.toISOString(),
-    status: c.error === CRAWL_CANCELLED ? "Cancelled" : (STATUS_WORD[c.status] ?? c.status),
-    trigger: TRIGGER_WORD[c.trigger] ?? c.trigger,
-    pagesCrawled: c.pagesCrawled,
-    healthScore: c.healthScore,
-    errors: c.errors,
-    warnings: c.warnings,
-    ...(showCost ? { costUsd: c.costUsd } : {}),
-  }));
-  // Two crawls started on one day can only be told apart by their times.
-  const startedFormat = repeatedDays(history.map((c) => c.createdAt), timeZone).size ? ("datetime" as const) : ("date" as const);
+  const failure = pageFailure(auditFailure(newest, project.id, timeZone), gate("audit", project.id));
+  const lastFailed = failure ? newest : null;
 
   return (
     <>
-      <PageHeader
-        title="Site audit"
-        description={
-          crawl ? (
-            <>
-              {project.domain} · finished {formatDateTimeZoned(crawl.finishedAt, timeZone)} · {crawlExtent(crawl)}, {crawl.enableJavascript ? "with JavaScript running" : "without running JavaScript"}
-            </>
-          ) : (
-            `SEOpen crawls ${project.domain} and lists the technical SEO issues it finds.`
-          )
-        }
-        actions={
-          crawl && (
-            // A plain anchor: Next's Link ignores a click to the hash already in the URL, so a second click wouldn't scroll.
-            <a href="#new-crawl" className={buttonVariants({ variant: "secondary" })}>
-              New crawl
-            </a>
-          )
-        }
-      />
+      <PageHeader title="Site audit" description={`The technical SEO issues a crawl of ${project.domain} found, and how they changed since the crawl before.`} actions={<CrawlAction running={running} />} />
       <AuditTabs />
-
-      {running && <CrawlProgress crawl={running} showCost={showCost} timeZone={timeZone} />}
-      {lastFailed && failure && crawlFailure && !running && (
-        <CheckFailureCallout
-          title={`Last crawl failed (${formatDateTimeZoned(lastFailed.createdAt, timeZone)})`}
-          reason={rawErrors && lastFailed.error ? lastFailed.error : failure.blocked ? withoutRetryAdvice(crawlFailure.message) : crawlFailure.message}
-          from={crawl && `Results below are from ${formatShortDate(crawl.finishedAt, timeZone)}.`}
-          again={failureAgain(failure, null)}
-          link={failure.retry ? { label: "Start a new crawl", href: "#new-crawl" } : failureLink(failure)}
+      {crawl && (
+        <StatusLine
+          items={[
+            `Crawl finished ${formatDateTimeZoned(crawl.finishedAt, timeZone)}`,
+            capitalize(crawlExtent(crawl)),
+            crawl.enableJavascript ? "JavaScript was run" : "JavaScript was not run",
+            <Link key="weekly" href="/audit/crawls" className="underline-offset-3 hover:text-fg hover:underline">
+              {settings.weeklyEnabled ? `Re-crawls ${jobRhythmWords("audit.schedule", timeZone)}` : "Weekly re-crawl is off"}
+            </Link>,
+          ]}
         />
       )}
+
+      <CrawlRun scope={scope} active={running} />
+      {lastFailed && failure && !running && crawlFailureCallout({ newest: lastFailed, failure, crawl, rawErrors: isInternal(ws), timeZone, retryHref: "/audit/crawls" })}
 
       {crawl ? (
         <Briefing sentence={auditSentence({ crawl, previous, newUrls: summary?.newUrls, fixedUrls: summary?.fixedUrls }, timeZone)}>
@@ -149,7 +72,16 @@ export default async function AuditPage() {
           ))}
         </Briefing>
       ) : (
-        <Briefing sentence={auditSentence({ crawl: null, running: !!running, failed: !!lastFailed }, timeZone)} />
+        <>
+          <Briefing sentence={auditSentence({ crawl: null, running: !!running, failed: !!lastFailed }, timeZone)} />
+          <div className="mt-6">
+            <EmptyState
+              title="What a crawl checks"
+              description={`SEOpen crawls ${project.domain} and runs ${formatNumber(ISSUE_LIST.length)} checks on its pages: broken links, missing titles, pages kept out of the index, blocked crawlers and more. Each issue comes with why it matters and how to fix it.`}
+              action={!running && <ButtonLink href="/audit/crawls">Start a crawl</ButtonLink>}
+            />
+          </div>
+        </>
       )}
 
       {crawl && summary && status && (
@@ -190,17 +122,19 @@ export default async function AuditPage() {
               >
                 <SinceLast hasPrevious={!!previous} newUrls={summary.newUrls} fixedUrls={summary.fixedUrls} rows={summary.rows} />
               </Section>
-              <Section title="Crawled URLs" description={`${formatNumber(crawl.pagesCrawled)} pages`}>
+              <Section
+                title="Crawled URLs"
+                description={`${formatNumber(crawl.pagesCrawled)} pages`}
+                actions={
+                  <Link href="/audit/pages" className="text-xs text-accent hover:underline">
+                    All pages
+                  </Link>
+                }
+              >
                 <StatusBar counts={status} />
               </Section>
             </div>
           </div>
-
-          {access && (
-            <Section title="Crawler and AI access" description="What robots.txt and the server let search and AI crawlers do, checked when this crawl finished.">
-              <AccessPanel report={access} timeZone={timeZone} />
-            </Section>
-          )}
 
           <Section title="Health and issues over time" description={`${all.length} finished crawl${all.length === 1 ? "" : "s"}`}>
             {all.length < 2 ? (
@@ -215,126 +149,7 @@ export default async function AuditPage() {
           </Section>
         </>
       )}
-
-      {history.length > 0 && (
-        <Section title="Crawl history">
-          <DataTable
-            filename="audit-crawls"
-            searchable={false}
-            pageSize={10}
-            columns={filledColumns(
-              [
-                { key: "createdAt", label: "Started", format: startedFormat },
-                { key: "status", label: "Status", format: "badge" as const },
-                { key: "trigger", label: "How it started" },
-                { key: "pagesCrawled", label: "Pages", format: "number" as const },
-                { key: "healthScore", label: "Health", format: "number" as const },
-                { key: "errors", label: "Errors", format: "number" as const },
-                { key: "warnings", label: "Warnings", format: "number" as const },
-                ...(showCost ? [{ key: "costUsd", label: "Cost", format: "usd" as const }] : []),
-              ],
-              historyRows,
-            )}
-            rows={historyRows}
-          />
-        </Section>
-      )}
-
-      <div id="new-crawl" className="module-rail mt-8 scroll-mt-6 items-start">
-        <Card>
-          <CardHeader title="New crawl" description={limitsFor(ws).javascript ? "JavaScript rendering is off by default; turn it on only for sites that build their content in the browser." : "The Free plan crawls once a week, without rendering JavaScript."} />
-          <CardBody>
-            <CrawlForm
-              defaultMaxPages={settings.maxPages}
-              defaultJs={settings.enableJavascript}
-              showCost={showCost}
-              planPages={Number.isFinite(planPages) ? planPages : null}
-              allowJavascript={limitsFor(ws).javascript}
-              // Before any results this is what the page is for, so it runs on one click, as it did for the first crawl,
-              // whatever the last one failed with. Once there are numbers to look at it asks first.
-              first={!crawl}
-              refused={!!spend.refusal}
-              disabledReason={
-                running
-                  ? `A crawl is ${CRAWL_PHASE[running.status] ?? "in progress"}. You can start a new one when it finishes${running.status === "importing" ? "" : ", or stop it above"}.`
-                  : startRefusal && !startRefusal.upgradable
-                    ? startRefusal.message
-                    : null
-              }
-            />
-          </CardBody>
-        </Card>
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader title="Weekly re-crawl" description={`${recrawl.days} at ${recrawl.zoned} with the settings of your last crawl.`} />
-            <CardBody>
-              <ActionForm action={setWeekly.bind(null, !settings.weeklyEnabled)} className="flex flex-wrap items-center justify-between gap-3">
-                <Badge tone={settings.weeklyEnabled ? "good" : "neutral"}>{settings.weeklyEnabled ? "On" : "Off"}</Badge>
-                {settings.weeklyEnabled ? (
-                  <Button size="sm" variant="secondary" type="submit">
-                    Turn off
-                  </Button>
-                ) : (
-                  <SpendConfirm confirmLabel="Turn on" question={`Re-crawl ${recrawl.days} at ${recrawl.zoned}${weeklyCost ? `, about ${weeklyCost} a month` : ""}?`}>
-                    {weeklyCost ? `Turn on (≈ ${weeklyCost}/mo)` : "Turn on"}
-                  </SpendConfirm>
-                )}
-              </ActionForm>
-            </CardBody>
-          </Card>
-          <Card>
-            <CardHeader title="Homepage Lighthouse" description={lighthouse ? `Desktop · ${formatDateTimeZoned(lighthouse.createdAt, timeZone)}` : "Desktop test scores for the homepage"} />
-            <CardBody className="flex flex-col gap-3 text-sm">
-              {lighthouse?.status === "done" && (
-                <FigureStrip label="Lighthouse scores">
-                  <LighthouseScore label="Performance" value={lighthouse.performance} />
-                  <LighthouseScore label="Accessibility" value={lighthouse.accessibility} />
-                  <LighthouseScore label="Best practices" value={lighthouse.bestPractices} />
-                  <LighthouseScore label="SEO" value={lighthouse.seo} />
-                </FigureStrip>
-              )}
-              {lighthouse?.status === "done" && lighthouse.metrics && (
-                <dl className="flex flex-col gap-1 text-xs text-muted">
-                  <Timing label="Main content shows" value={fmtMs(lighthouse.metrics.lcp)} />
-                  <Timing label="First content shows" value={fmtMs(lighthouse.metrics.fcp)} />
-                  <Timing label="Page blocked for" value={fmtMs(lighthouse.metrics.tbt)} />
-                  <Timing label="Layout shift" value={lighthouse.metrics.cls?.toFixed(3) ?? "–"} />
-                </dl>
-              )}
-              {lighthouse?.status === "queued" && (
-                <>
-                  <AutoRefresh seconds={8} />
-                  <p className="text-muted">Running Lighthouse (up to 2 minutes)…</p>
-                </>
-              )}
-              {lighthouse?.status === "failed" && <p className="text-bad">{rawErrors && lighthouse.error ? lighthouse.error : plainLighthouseFailure(lighthouse.error)}</p>}
-              <ActionForm action={startLighthouse}>
-                <LighthouseButton queued={lighthouse?.status === "queued"} showCost={showCost} refused={spend.refusal?.message} />
-              </ActionForm>
-            </CardBody>
-          </Card>
-        </div>
-      </div>
     </>
-  );
-}
-
-function fmtMs(v: number | null | undefined) {
-  if (v == null) return "–";
-  return v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`;
-}
-
-function LighthouseScore({ label, value }: { label: string; value: number | null }) {
-  const band = value == null ? null : value >= 90 ? (["good", "Good"] as const) : value >= 50 ? (["warn", "Needs work"] as const) : (["bad", "Poor"] as const);
-  return <Figure small label={label} value={value ?? "–"} caption={band && <Badge tone={band[0]}>{band[1]}</Badge>} />;
-}
-
-function Timing({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt>{label}</dt>
-      <dd className="data text-fg">{value}</dd>
-    </div>
   );
 }
 

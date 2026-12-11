@@ -26,7 +26,7 @@ Three things the docs don't cover come from Umami's public source (github.com/um
 
 ## Connecting
 
-On `/ga4`, the Umami card takes:
+On `/analytics`, the Umami card takes:
 
 - **Server address.** Blank for Umami Cloud. For a self-hosted server, its address, with a path if it's mounted under one. `normalizeUmamiServer` in `server.ts` keeps it only if it's `https` on the standard port, with no login in it, at a public hostname under a real domain suffix (`normalizeHost`, the free tools' check). An IP address, `localhost`, an intranet name, plain `http` or a port like `:3000` is refused before anything is sent. `cloud.umami.is` and `api.umami.is` connect as Cloud.
 - **API key.** The customer creates it in Umami under Settings, API keys.
@@ -78,7 +78,7 @@ Umami's API has no channel filter and no daily breakdown of entry pages. So each
 - `limit=500` and `offset`, until a short page
 - the second request adds `excludeBounce=1` ("exclude visits with only one pageview")
 
-**What the numbers are.** Sessions are Umami's `visits` per entry path. Engaged sessions are the visits that weren't bounces, from the second request. Umami reports a path without its host, so every row is filed under the website's `domain`. Key events and revenue are 0, and `/ga4` hides those columns as it does for PostHog and Plausible.
+**What the numbers are.** Sessions are Umami's `visits` per entry path. Engaged sessions are the visits that weren't bounces, from the second request. Umami reports a path without its host, so every row is filed under the website's `domain`. Key events and revenue are 0, and `/analytics` hides those columns as it does for PostHog and Plausible.
 
 **What they count.** Visits that arrived from a search site, so engines beyond Google, and they won't match Search Console's clicks. Two differences from Umami's own Organic Search channel: links tagged with the medium organic aren't counted, and a paid search click (a `gclid`) is. The Analytics page, the fix reports and MCP say what's counted.
 
@@ -120,14 +120,14 @@ Only a workspace on the `internal` plan can connect Umami. The gate is there bec
 The check is `umamiOpen` in `src/modules/umami/gate.ts`. For any other plan:
 
 - `connectUmami` and `setUmamiSite` return "Umami isn't available on this workspace." before any request or write.
-- `/ga4` shows no Umami card, connect form, website picker or reconnect notice, and its source-choice line doesn't name Umami.
+- `/analytics` shows no Umami card, connect form, website picker or reconnect notice, and its source-choice line doesn't name Umami.
 - The new project form's Analytics switch doesn't offer Umami.
 
 `/docs`, `/settings`, the palette and the MCP tool descriptions don't name Umami for anyone while this holds. The export card names `umami_accounts` only to a workspace the gate has opened or one holding Umami data. Sync, Admin, the fix report and MCP's results don't ask, because they only act on a project already mapped, and copy that only shows on a mapped project can name Umami. `disconnectUmami` doesn't ask either.
 
 **To open Umami to every plan:**
 
-1. Delete `gate.ts`, the checks in `actions.ts`, `/ga4` and `src/modules/analytics-source/choices.ts`, and `showsUmami` in `src/lib/workspace/export.ts`.
+1. Delete `gate.ts`, the checks in `actions.ts`, `/analytics` and `src/modules/analytics-source/choices.ts`, and `showsUmami` in `src/lib/workspace/export.ts`.
 2. Add Umami to the Guide's Analytics section and schedule list, the palette in `nav-model.ts`, the workspace delete copy on `/settings`, and MCP's "no data" message, as `docs/plausible.md` lists for Plausible.
 3. Once open, gate it as PostHog is: only a locked project is refused.
 
@@ -138,7 +138,7 @@ Set `SEOPEN_UMAMI_FIXTURES=1`. On an `internal` workspace, the card then offers 
 ## Tests
 
 - `src/modules/umami/api.test.ts`: the address rules, both transports' refusals (Cloud's fixed host, a private self-hosted address), the query and its parsing, the search filter against Umami's list, the connection check and its filter check, paging, login and two-factor, the error mapping, credential scrubbing and request spacing. All against faked responses.
-- `src/modules/umami/umami.db.test.ts`, against `seopen_test`: the gate (actions refuse before any request, `/ga4` shows nothing to a workspace `umamiOpen` refuses), a Cloud key stored encrypted, a self-hosted login through `safeFetch` that keeps the token and never the password, private and plain-http servers refused, one source at a time with Plausible and GA4, the sync filling the shared table, a refused credential reaching Admin, a remap mid-sync, and the fix report's `umami_visits`.
+- `src/modules/umami/umami.db.test.ts`, against `seopen_test`: the gate (actions refuse before any request, `/analytics` shows nothing to a workspace `umamiOpen` refuses), a Cloud key stored encrypted, a self-hosted login through `safeFetch` that keeps the token and never the password, private and plain-http servers refused, one source at a time with Plausible and GA4, the sync filling the shared table, a refused credential reaching Admin, a remap mid-sync, and the fix report's `umami_visits`.
 - `src/lib/workspace/export.db.test.ts` and `src/db/schema/tenancy.test.ts`: the credential stays out of the download, and the row goes with its workspace.
 
 ## Not built yet

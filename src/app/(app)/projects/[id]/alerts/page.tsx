@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { ToggleForm } from "@/components/ui/toggle-form";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { requireSession } from "@/lib/auth/session";
@@ -34,7 +34,7 @@ function emailLine(open: boolean, me: { recap: boolean; alerts: boolean } | unde
   return "They're emailed to you and anyone else in the workspace who gets the weekly recap: at most one email a day per project, sooner for a broken page or a blocked crawler.";
 }
 
-/** A project's alert rules, each on or off, and every alert they found. */
+/** Every alert a project's rules found, then the rules, each on or off. */
 export default async function AlertsPage({ params }: PageProps<"/projects/[id]/alerts">) {
   const id = Number((await params).id);
   const project = Number.isInteger(id) ? await getProject(id) : null;
@@ -46,42 +46,13 @@ export default async function AlertsPage({ params }: PageProps<"/projects/[id]/a
 
   return (
     <>
-      <BackLink href={`/projects/${project.id}`}>{project.name} overview</BackLink>
       <PageHeader
         title="Alerts"
-        description={`Problems on ${project.domain} worth knowing before the weekly recap, found when a site audit crawl or a rank check finishes. ${emailLine(recapOpen(workspace), me)}`}
+        description={`Problems on ${project.domain} found when a site audit crawl or a rank check finishes: a page with clicks that broke, a search crawler newly blocked, or a tracked keyword out of the top 10.`}
       />
-      <div className="flex max-w-3xl flex-col gap-6">
-        <Card>
-          <CardHeader title="Rules" description="Each rule is on unless you turn it off. Turning one off stops new alerts; the history stays." />
-          <CardBody className="p-0">
-            <ul className="divide-y divide-line-soft">
-              {rules.map(({ rule, enabled }) => {
-                const info = RULES[rule];
-                return (
-                  <li key={rule} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0 max-w-xl">
-                      <p className="text-sm font-medium">
-                        {info.label}
-                        {info.urgent && <span className="ml-2 text-xs font-normal text-secondary">Urgent: emails at once</span>}
-                      </p>
-                      <p className="text-sm text-secondary">{info.description}</p>
-                    </div>
-                    <form action={setAlertRule.bind(null, project.id, rule, !enabled)} className="flex shrink-0 items-center gap-3">
-                      <Badge tone={enabled ? "good" : "neutral"}>{enabled ? "On" : "Off"}</Badge>
-                      <Button size="sm" variant="secondary" type="submit" aria-label={`${enabled ? "Turn off" : "Turn on"}: ${info.label}`}>
-                        {enabled ? "Turn off" : "Turn on"}
-                      </Button>
-                    </form>
-                  </li>
-                );
-              })}
-            </ul>
-          </CardBody>
-        </Card>
-      </div>
       <Section
         title="History"
+        className="mt-0"
         description={history.length ? `${formatNumber(open)} open. ${history.length === HISTORY ? `The latest ${HISTORY}, newest first.` : "Newest first."} An alert closes when a later check finds it fixed.` : undefined}
       >
         {history.length ? (
@@ -89,7 +60,16 @@ export default async function AlertsPage({ params }: PageProps<"/projects/[id]/a
             {history.map((a) => (
               <li key={a.id} id={`alert-${a.id}`} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 [overflow-wrap:anywhere]">
                 <div className="min-w-0 max-w-xl">
-                  <p className="text-sm font-medium">{a.title}</p>
+                  {/* The title is the one way in: it opens the screen the alert is about. The chip beside it is only the alert's state. */}
+                  <p className="text-sm font-medium">
+                    <Link
+                      href={`/projects/${project.id}/alerts/${a.id}`}
+                      prefetch={false}
+                      className="rounded-sm underline decoration-line underline-offset-3 hover:decoration-fg focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      {a.title}
+                    </Link>
+                  </p>
                   {a.detail && <p className="text-sm text-secondary">{a.detail}</p>}
                   <p className="mt-1 text-xs text-secondary">
                     {a.source}, found {formatDateTime(a.detectedAt, timeZone)}
@@ -97,22 +77,48 @@ export default async function AlertsPage({ params }: PageProps<"/projects/[id]/a
                     {a.emailedAt ? `. Emailed ${formatDateTime(a.emailedAt, timeZone)}` : ""}
                   </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  <Badge tone={a.resolvedAt ? "neutral" : a.urgent ? "bad" : "warn"}>{a.resolvedAt ? "Fixed" : "Open"}</Badge>
-                  <Link href={`/projects/${project.id}/alerts/${a.id}`} prefetch={false} className="text-sm text-accent underline-offset-2 hover:underline">
-                    Open
-                  </Link>
-                </div>
+                <Badge tone={a.resolvedAt ? "neutral" : a.urgent ? "bad" : "warn"} className="shrink-0">
+                  {a.resolvedAt ? "Fixed" : "Open"}
+                </Badge>
               </li>
             ))}
           </ul>
         ) : (
           <EmptyState
             title="No alerts yet"
-            description="Alerts show here when a site audit crawl finds a page with Search Console clicks broken or a search crawler newly blocked, or a rank check finds a tracked keyword out of the top 10."
+            description="An alert shows here when a site audit crawl finds a page with Search Console clicks broken or a search crawler newly blocked, or a rank check finds a tracked keyword out of the top 10."
+            action={
+              <ButtonLink href="#rules" variant="secondary" size="sm">
+                See the rules
+              </ButtonLink>
+            }
           />
         )}
       </Section>
+      <Card id="rules" className="mt-8 max-w-3xl scroll-mt-20">
+        <CardHeader title="Rules" description="Each rule is on unless you turn it off. Turning one off stops new alerts; the history stays." />
+        <ul className="divide-y divide-line-soft">
+          {rules.map(({ rule, enabled }) => {
+            const info = RULES[rule];
+            return (
+              <li key={rule} className="px-4 py-3">
+                <ToggleForm
+                  action={setAlertRule.bind(null, project.id, rule, !enabled)}
+                  on={enabled}
+                  label={
+                    <>
+                      {info.label}
+                      {info.urgent && <span className="ml-2 text-xs font-normal text-secondary">Urgent: emails at once</span>}
+                    </>
+                  }
+                  hint={info.description}
+                />
+              </li>
+            );
+          })}
+        </ul>
+        <CardBody className="border-t border-line-soft text-xs text-muted">{emailLine(recapOpen(workspace), me)}</CardBody>
+      </Card>
     </>
   );
 }

@@ -41,7 +41,7 @@ export async function createBrief(projectId: number, maxCredits: number, form: F
   }
   if (made.state === "needs_credits") return { error: `${made.message} The price changed since this page loaded, so nothing was bought. Reload to see it.` };
   if (made.state !== "created") return { error: "Nothing was created. Try again." };
-  redirect(`/keywords/briefs/${made.id}`);
+  redirect(`/content/briefs/${made.id}`);
 }
 
 /** Saves the angle and the owner-only answers. */
@@ -86,5 +86,5 @@ export async function deleteBriefAction(projectId: number, briefId: number): Pro
   const refusal = await projectActionRefusal(scope);
   if (refusal) return refusalResult(refusal);
   await deleteBrief(scope, id.parse(briefId));
-  redirect("/keywords/briefs");
+  redirect("/content/briefs");
 }

@@ -21,6 +21,20 @@
 }
 
 /*
+ * A window too short to show the full sidebar at once, from md up. The lockup, switcher, search and
+ * foot take 252px and the open list 888px, so under 1140px each of the sidebar's groups can be folded
+ * (src/components/shell/nav-links.tsx) to keep the list from scrolling. On a taller window the whole
+ * list shows and nothing folds. The phone drawer scrolls and the rail has no headings, so neither folds.
+ */
+@custom-variant short {
+  @media (min-width: 48rem) and (max-height: 1139.98px) {
+    & {
+      @slot;
+    }
+  }
+}
+
+/*
  * SEOpen design tokens, from the Harbor kit (brand/harbor/), with a less tan light ramp than the kit: ink on paper in light, slate in dark, blue for
  * "act here", green only for a number that moved the right way, and everything else neutral. Use these via
  * Tailwind (bg-surface, text-muted, border-line, text-accent...) rather than raw colours. Both the site and

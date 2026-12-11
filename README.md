@@ -19,16 +19,20 @@ An open-source SEO tool you can run yourself: keyword research, domain analysis,
 |---|---|---|
 | `/` | Every project at a glance, or one project's Overview when there's only one | Stored data only |
 | `/projects/[id]` | A project's Overview: a one-sentence briefing, five figures, clicks beside "What changed", and a card per module | Stored data only |
-| `/domains` | Domain overview, ranked keywords, top pages, competitors, keyword gap | DataForSEO Labs |
+| `/domains` | Domain research for any site: overview, ranked keywords, top pages, similar sites, keyword gap | DataForSEO Labs |
+| `/competitors` | The project's competitor list in one place, with a way into each tool for each one, and the teardowns an agent saved | Stored data only |
 | `/keywords` | Keyword overview, ideas (suggestions, related, questions), saved lists | DataForSEO Labs and SERP |
-| `/rank` | Daily rank tracking from a country or a city, a weekly depth-100 sweep with AI Overview, competitors, pages, cannibalization | DataForSEO SERP |
+| `/rank` | Daily rank tracking from a country or a city, a weekly depth-100 sweep with AI Overview, competitors, pages, competing pages | DataForSEO SERP |
 | `/local` | Where a Google Maps listing ranks across a 3×3, 5×5 or 7×7 grid around it, per keyword, weekly or on demand | DataForSEO SERP (Google Maps) |
 | `/audit` | Site audit crawls, issues by severity, health score, crawl compare | DataForSEO On-Page |
-| `/backlinks` | Referring domains, links, anchors, link gap, toxic links | DataForSEO Backlinks |
-| `/gsc`, `/ga4` | Search Console, with its AI Overview and AI Mode clicks and impressions, and Analytics (GA4, PostHog, Plausible or Umami), synced daily so history outlasts Google's 16 months | Google APIs, PostHog, Plausible, Umami |
-| `/ai` | Tracked prompts in ChatGPT, Gemini, Claude and Perplexity: mentions, citations, share of voice, cited sources, AI Overviews. Search Console's clicks and impressions from Google's AI Overviews and AI Mode | DataForSEO AI Optimization, Search Console |
+| `/backlinks` | Referring domains, links, link text, link gap, link review | DataForSEO Backlinks |
+| `/gsc`, `/analytics` | Search Console and Analytics (GA4, PostHog, Plausible or Umami), synced daily so history outlasts Google's 16 months | Google APIs, PostHog, Plausible, Umami |
+| `/indexing` | Which sitemap pages Google hasn't indexed, URL inspection, submitted sitemaps, and IndexNow for Bing and others | Google APIs, IndexNow |
+| `/ai` | Tracked prompts in ChatGPT, Gemini, Claude and Perplexity: mentions, citations, share of voice, cited sources | DataForSEO AI Optimization |
+| `/ai/google` | Search Console's clicks and impressions from Google's AI Overviews and AI Mode, and the weekly AI Overview check on prompt keywords | Search Console, DataForSEO |
+| `/content/briefs`, `/content/refresh` | Content briefs for one keyword, and what a page's own searches say it is missing | DataForSEO, Search Console |
 | `/fixes` | What to fix on each site, a check that each fix is on the live page, and its clicks before and after, plus Google AI Overview and AI Mode clicks and impressions | Stored data, Search Console |
-| `/agents` | MCP keys, so an AI agent can read your projects and, if you allow it, record fixes | Stored data only |
+| `/agents` | Agents: MCP keys and connected apps, so an AI agent can read your projects and, if you allow it, record fixes | Stored data only |
 | `/admin` | Spend caps, spend by module, the API ledger and background jobs | Stored data only |
 
 Most tables export to CSV. Each button that spends money shows its approximate cost first, and research pages make a paid call only when you click **Run**; cached results load free.

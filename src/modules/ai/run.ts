@@ -36,9 +36,9 @@ const DAY = 86_400_000;
 /** AI Overview and LLM Mentions refresh at most this often, even on manual runs. */
 const WEEKLY_MS = 6 * DAY;
 /** Standard tasks can take up to 72 h; after that DataForSEO fails them. */
-const GIVE_UP_MS = 73 * 3600_000;
+export const GIVE_UP_MS = 73 * 3600_000;
 /** A queued run's job waits behind other runs, which can take an hour each. Past a day it was lost. */
-const STALE_QUEUED_MS = DAY;
+export const STALE_QUEUED_MS = DAY;
 /** Prepay DataForSEO takes per Standard llm_responses task, for rows posted before it was stored. */
 const STANDARD_PREPAY_USD = 0.0102;
 /**

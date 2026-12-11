@@ -9,6 +9,8 @@ const INSIDE_A_PROJECT: readonly { path: RegExp; thing: string; href: string; la
   { path: /^\/ai\/prompts\/[^/]+/, thing: "prompt", href: "/ai/prompts", label: "Back to Prompts" },
   { path: /^\/audit\/issues\/[^/]+/, thing: "issue", href: "/audit", label: "Back to Site audit" },
   { path: /^\/keywords\/lists\/[^/]+/, thing: "list", href: "/keywords/lists", label: "Back to Keyword lists" },
+  { path: /^\/content\/briefs\/[^/]+/, thing: "brief", href: "/content/briefs", label: "Back to Content briefs" },
+  { path: /^\/competitors\/teardowns\/[^/]+/, thing: "teardown", href: "/competitors/teardowns", label: "Back to Teardowns" },
 ];
 
 /** What wasn't found inside the app, in words for that address, and the nearest page that's there. Pure. */

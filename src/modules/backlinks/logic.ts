@@ -392,6 +392,12 @@ export interface GapRow {
 /** A spam score from here up is worth a look before trusting the domain (`scoreDomain` adds points for it). */
 export const ELEVATED_SPAM = 30;
 
+/**
+ * What "Domain strength" is, wherever a backlinks page shows it: the link index's rank for a domain, on
+ * its 0 to 1,000 scale. One score, so one name and one explanation.
+ */
+export const DOMAIN_STRENGTH_HELP = "The link index's score for a domain, out of 1,000. Higher is stronger. It says most when you compare it with other sites.";
+
 /** Whether a link gap prospect's spam score is elevated: a link farm links to everyone, so it tops a list sorted by competitors. */
 export const isSpammyProspect = (r: Pick<GapRow, "spamScore">) => (r.spamScore ?? 0) >= ELEVATED_SPAM;
 

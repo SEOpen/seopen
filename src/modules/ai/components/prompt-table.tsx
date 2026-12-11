@@ -57,10 +57,10 @@ const sortValue = (r: PromptTableRow, key: SortKey): number | string =>
           : -1
         : score(r.results[key]);
 
-/** A dash for a cell that doesn't apply, so it can't read as a result. */
+/** A dash for a cell that doesn't apply, so it can't read as a result. The page's "What the marks mean" note says what it is; a hover wouldn't on touch. */
 function NotAsked({ label }: { label: string }) {
   return (
-    <span className="text-muted" title={label}>
+    <span className="text-muted">
       <span aria-hidden>–</span>
       <span className="sr-only">{label}</span>
     </span>
@@ -82,13 +82,13 @@ function PlatformCell({ cell, tracked }: { cell?: Cell; tracked: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       {cell.mentioned ? (
-        <span className="inline-flex items-center gap-0.5 text-secondary" title="Your brand is named">
+        <span className="inline-flex items-center gap-0.5 text-secondary">
           <Check aria-hidden className="size-4" strokeWidth={1.5} />
           <span className="sr-only">Named</span>
           {cell.position ? <span className="data">#{cell.position}</span> : null}
         </span>
       ) : (
-        <span className="inline-flex text-muted" title="Not named">
+        <span className="inline-flex text-muted">
           <X aria-hidden className="size-4" strokeWidth={1.5} />
           <span className="sr-only">Not named</span>
         </span>
@@ -393,9 +393,7 @@ export function PromptTable({ projectId, rows }: { projectId: number; rows: Prom
                             {row.prompt}
                           </Link>
                           {row.branded && (
-                            <Badge className="ml-1.5 align-[1px]" title="The prompt names your brand, so it isn't counted in Overview by default">
-                              Branded
-                            </Badge>
+                            <Badge className="ml-1.5 align-[1px]">Branded</Badge>
                           )}
                           {row.keyword && <div className="truncate text-xs text-muted">AI Overview keyword: {row.keyword}</div>}
                         </div>

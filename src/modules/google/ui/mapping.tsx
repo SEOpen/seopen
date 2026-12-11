@@ -39,7 +39,7 @@ export async function PropertyMapping({ currentProjectId }: { currentProjectId: 
 
   return (
     <>
-      <Card>
+      <Card id="properties" className="scroll-mt-4">
         <CardHeader
           title="Properties"
           description={`${sites.length} Search Console ${sites.length === 1 ? "property" : "properties"} and ${props.ga4.length} GA4 ${props.ga4.length === 1 ? "property" : "properties"} on this account.`}

@@ -34,7 +34,7 @@ const NOV = "2026-11-03";
 
 describe("auditSentence", () => {
   it("says what to do with no crawl, and when one is running with no results yet", () => {
-    expect(auditSentence({ crawl: null }, ZONE)).toBe("No crawl yet. Start one below, and the results are saved here when it finishes.");
+    expect(auditSentence({ crawl: null }, ZONE)).toBe("No crawl yet. Start one, and the results are saved here when it finishes.");
     expect(auditSentence({ crawl: null, running: true }, ZONE)).toBe("A crawl is running. Results show here when it finishes.");
   });
 

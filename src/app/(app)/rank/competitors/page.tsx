@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
 import { ButtonLink } from "@/components/ui/button";
@@ -8,22 +9,21 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { getCurrentProject, listCompetitors } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
-import { currentTimeZone } from "@/lib/workspace/current";
 import { competitorFigures, competitorRows, competitorSentence, keywordsNotConfirmedNote } from "@/modules/rank/brief";
-import { CheckNowButtons, lastCheckedLabel, PlaceNotice, placeParams, RangePicker, RankTabs, RunStatus } from "@/modules/rank/components/chrome";
+import { CheckNowButtons, PlaceNotice, placeParams, RangePicker, RankStatusLine, RankTabs, RunStatus } from "@/modules/rank/components/chrome";
 import { DiscoveredDomainsTable, TrackedDomainsTable } from "@/modules/rank/components/competitor-tables";
 import { MetricChart } from "@/modules/rank/components/metric-chart";
 import { buildCompetitorView } from "@/modules/rank/competitors";
 import { loadDomainResultsToCarry, loadTracker, parseRange, resolveWindow } from "@/modules/rank/queries";
 
-export const metadata = { title: "Rankings competitors" };
+export const metadata = { title: "Rankings against competitors" };
 
 export default async function RankCompetitorsPage({ searchParams }: PageProps<"/rank/competitors">) {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
   const sp = await searchParams;
   const range = parseRange(sp.range);
-  const [timeZone, state, competitors] = await Promise.all([currentTimeZone(), loadTracker(projectScope(project), sp.place), listCompetitors(projectScope(project))]);
+  const [state, competitors] = await Promise.all([loadTracker(projectScope(project), sp.place), listCompetitors(projectScope(project))]);
   const win = resolveWindow(state.dates, range);
   const rows = win ? await loadDomainResultsToCarry(projectScope(project), win.start, win.end, state.place) : [];
   const v = buildCompetitorView(project.domain, competitors, state.keywords, rows, win?.start);
@@ -35,15 +35,19 @@ export default async function RankCompetitorsPage({ searchParams }: PageProps<"/
   return (
     <>
       <PageHeader
-        title="Rankings"
+        title="Rankings against competitors"
         description={
           <>
-            Google {state.place.name} · {project.domain} against {count ? `${count} competitor${count === 1 ? "" : "s"}` : "no competitors yet"} on the same results · {lastCheckedLabel(state, timeZone)}
+            How {project.domain} ranks against the competitors you follow, on the same Google results as your own checks.{" "}
+            <Link href="/competitors" className="text-accent hover:underline">
+              {count ? "Edit the competitor list" : "Add competitors"}
+            </Link>
           </>
         }
         actions={<CheckNowButtons project={project} state={state} />}
       />
       <RankTabs hasResults={state.dates.length > 0} />
+      <RankStatusLine state={state} items={[count ? `${count} competitor${count === 1 ? "" : "s"}` : "No competitors yet"]} />
       <RunStatus state={state} />
       {/* Reading an older place: every number below is about it, so that callout stays on top. */}
       {!state.place.current && placeNotice}
@@ -53,14 +57,14 @@ export default async function RankCompetitorsPage({ searchParams }: PageProps<"/
           <EmptyState
             title="No results yet"
             description="Competitor positions come from the same Google results as your own checks, so they appear after the first check finishes."
-            action={<ButtonLink href="/rank">Go to overview</ButtonLink>}
+            action={<ButtonLink href="/rank">Go to Rankings</ButtonLink>}
           />
           {state.place.current && placeNotice}
         </>
       ) : (
         <>
           <Briefing sentence={competitorSentence(v, project.domain, win)}>
-            {competitorFigures(v, project.domain, win, `/projects/${project.id}/settings`).map((f) => (
+            {competitorFigures(v, project.domain, win, "/competitors").map((f) => (
               <FigureView key={f.id} data={f} />
             ))}
           </Briefing>

@@ -9,20 +9,20 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
-import { currentTimeZone } from "@/lib/workspace/current";
 import { pagesFigures, pagesSentence, withoutEmptyColumns } from "@/modules/rank/brief";
-import { CheckNowButtons, lastCheckedLabel, PlaceNotice, placeParams, RangePicker, RankTabs, RunStatus } from "@/modules/rank/components/chrome";
+import { CheckNowButtons, PlaceNotice, placeParams, RangePicker, RankStatusLine, RankTabs, RunStatus } from "@/modules/rank/components/chrome";
+import { RANK_HELP } from "@/modules/rank/help";
 import { buildPages, droppedPages } from "@/modules/rank/pages";
 import { loadResultsToCarry, loadTracker, parseRange, resolveWindow } from "@/modules/rank/queries";
 
-export const metadata = { title: "Ranking pages" };
+export const metadata = { title: "Pages that rank" };
 
 export default async function RankPagesPage({ searchParams }: PageProps<"/rank/pages">) {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
   const sp = await searchParams;
   const range = parseRange(sp.range);
-  const [timeZone, state] = await Promise.all([currentTimeZone(), loadTracker(projectScope(project), sp.place)]);
+  const state = await loadTracker(projectScope(project), sp.place);
   const win = resolveWindow(state.dates, range);
   const rows = win ? await loadResultsToCarry(projectScope(project), win.start, win.end, state.place) : [];
   const pages = buildPages(state.keywords, rows, win?.start);
@@ -37,8 +37,8 @@ export default async function RankPagesPage({ searchParams }: PageProps<"/rank/p
     { key: "path", label: "URL", format: "link", href: `/rank?url={url}&range=${range}${state.place.current ? "" : `&place=${state.place.code}`}` },
     { key: "keywords", label: "Keywords", format: "number" },
     { key: "keywordsDelta", label: "Change", format: "delta" },
-    { key: "avgPosition", label: "Tracked position", format: "position" },
-    { key: "traffic", label: "Est. traffic", format: "number" },
+    { key: "avgPosition", label: "Tracked position", format: "position", help: "The average position of the keywords this page ranks for." },
+    { key: "traffic", label: "Est. traffic", format: "number", help: RANK_HELP.traffic },
     { key: "volume", label: "Total volume", format: "number" },
     { key: "topKeyword", label: "Best keyword" },
   ];
@@ -47,15 +47,12 @@ export default async function RankPagesPage({ searchParams }: PageProps<"/rank/p
   return (
     <>
       <PageHeader
-        title="Rankings"
-        description={
-          <>
-            Google {state.place.name} · which {project.domain} pages rank for your tracked keywords · {lastCheckedLabel(state, timeZone)}
-          </>
-        }
+        title="Pages that rank"
+        description={`Which ${project.domain} pages Google shows for your tracked keywords, and which gained or lost keywords.`}
         actions={<CheckNowButtons project={project} state={state} />}
       />
       <RankTabs />
+      <RankStatusLine state={state} />
       <RunStatus state={state} />
       {/* Reading an older place: every number below is about it, so that callout stays on top. */}
       {!state.place.current && placeNotice}
@@ -68,7 +65,7 @@ export default async function RankPagesPage({ searchParams }: PageProps<"/rank/p
                 ? `None of your tracked keywords rank within the results checked (the top ${state.settings.dailyDepth} each day, the top ${state.settings.sweepDepth} in the weekly check).`
                 : "Pages appear after the first check finishes."
             }
-            action={<ButtonLink href="/rank">Go to overview</ButtonLink>}
+            action={<ButtonLink href="/rank">Go to Rankings</ButtonLink>}
           />
           {state.place.current && placeNotice}
         </>
@@ -82,7 +79,7 @@ export default async function RankPagesPage({ searchParams }: PageProps<"/rank/p
           {state.place.current && placeNotice}
           <Section
             title="Ranking pages"
-            description={`Latest check ${chartDay(win.end)}${win.start !== win.end ? `, keyword change since ${chartDay(win.start)}` : ""}. Click a URL to filter the overview to it.`}
+            description={`Latest check ${chartDay(win.end)}${win.start !== win.end ? `, keyword change since ${chartDay(win.start)}` : ""}. Open a URL to see only its keywords.`}
             actions={<RangePicker path="/rank/pages" range={range} params={placeParams(state.place)} />}
           >
             <DataTable filename="rank-pages" initialSort={{ key: "traffic", desc: true }} rows={tableRows} columns={withoutEmptyColumns(columns, tableRows, ["keywordsDelta", "avgPosition", "traffic", "volume"])} />

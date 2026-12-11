@@ -8,6 +8,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DataTable, type ColumnSpec } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { db } from "@/db";
 import { users, workspaceMembers, workspaces } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin/access";
@@ -42,9 +43,10 @@ export default async function AdminUserPage({ params }: PageProps<"/admin/users/
   return (
     <>
       <BackLink href="/admin/users">All users</BackLink>
-      <PageHeader title={user.email} description={user.emailVerified ? "Verified email, read live." : "This email hasn't been verified."} />
+      <PageHeader title={user.email} description="The workspaces this account belongs to, and the way to delete it." />
+      <StatusLine items={[user.emailVerified ? "Email verified" : "Email not verified"]} />
       <Section title="Workspaces">
-        <DataTable searchable={false} filename="user-workspaces" columns={columnsWithData(COLUMNS, rows)} rows={rows} />
+        {rows.length ? <DataTable searchable={false} filename="user-workspaces" columns={columnsWithData(COLUMNS, rows)} rows={rows} /> : <p className="text-sm text-secondary">This account belongs to no workspace.</p>}
       </Section>
       <Card className="mt-8">
         <CardHeader title="Delete this account" description={deletion.refusal ?? adminDeleteUserDescription(deletion.workspaces.map((w) => w.name))} />

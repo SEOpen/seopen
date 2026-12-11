@@ -104,7 +104,7 @@ export function ConnectForm({ scopes }: { scopes: string[] }) {
           </label>
         )}
         {scopes.includes("offline_access") && (
-          <p className="text-xs text-muted">It stays connected until you disconnect it on the MCP page, or after 30 days without use.</p>
+          <p className="text-xs text-muted">It stays connected until you disconnect it on the Agents page, or after 30 days without use.</p>
         )}
       </div>
       <div className="flex gap-2">

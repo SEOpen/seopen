@@ -174,7 +174,7 @@ describe("the plan and the button", () => {
 });
 
 describe("an Analytics source that syncs but stopped sending data", () => {
-  const stopped = stoppedData({ at: new Date("2026-11-06T12:00:00Z"), timeZone: "UTC", since: "2026-10-01", reason: "Why.", next: { label: "View", href: "/ga4" } });
+  const stopped = stoppedData({ at: new Date("2026-11-06T12:00:00Z"), timeZone: "UTC", since: "2026-10-01", reason: "Why.", next: { label: "View", href: "/analytics" } });
 
   it("counts as stopped only past the named number of days behind the last day the sync asked for", () => {
     expect(DATA_STOPPED_DAYS).toBe(14);

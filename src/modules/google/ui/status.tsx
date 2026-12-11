@@ -3,16 +3,27 @@ import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { CheckFailureCallout } from "@/components/ui/check-failure-callout";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
+import { RunPanel } from "@/components/ui/run-panel";
+import { StatusLine } from "@/components/ui/status-line";
+import { moduleTabs } from "@/components/shell/nav-model";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { isInternal } from "@/lib/billing/gates";
+import { failureWords } from "@/lib/check-failure";
 import { syncErrorDetail } from "@/lib/dataforseo/failure-copy";
-import { formatDateTime, formatDateTimeZoned, formatNumber } from "@/lib/format";
+import { formatDateTime, formatDateTimeZoned, formatDay, formatNumber } from "@/lib/format";
+import { jobRhythmWords, type ScheduledJob } from "@/lib/job-schedule";
 import { zonedJobTime } from "@/lib/schedule";
 import type { ActionResult } from "@/lib/action-result";
 import type { Project } from "@/lib/projects";
+import { CONNECTIONS_LABEL, connectionsHref } from "@/modules/analytics-source/links";
+import { ConnectionsLink } from "@/modules/analytics-source/ui/connections-link";
 import { disconnectGoogle, stopUsingGoogle, syncNow } from "../actions";
+import { syncRuns } from "../activity";
 import { fixtureMode, getAccount, missingScopes, oauthConfigured, type GoogleAccount } from "../auth";
+import { gscSource } from "../brief";
+import { searchConsoleFailures } from "../failure";
 import { propertyName } from "../matching";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone, currentWorkspace, workspaceScope } from "@/lib/workspace/current";
@@ -29,16 +40,8 @@ import { getPosthogConnection } from "@/modules/posthog/ui/panel";
 import { daysBetween } from "../windowing";
 import { STATUS_WORDS, syncMessage, syncThrough } from "./sync-row";
 
-export const GSC_TABS = [
-  { href: "/gsc", label: "Performance" },
-  { href: "/gsc/queries", label: "Queries" },
-  { href: "/gsc/pages", label: "Pages" },
-  { href: "/gsc/opportunities", label: "Opportunities" },
-  { href: "/gsc/countries-devices", label: "Countries & devices" },
-  { href: "/gsc/indexing", label: "Indexing" },
-  { href: "/gsc/inspect", label: "URL inspection" },
-  { href: "/gsc/sitemaps", label: "Sitemaps" },
-];
+/** Search Console's tab row, from the sidebar's table (src/components/shell/nav-model.ts). */
+export const GSC_TABS = moduleTabs("/gsc");
 
 export function GscTabs() {
   return <ModuleTabs tabs={GSC_TABS} />;
@@ -75,12 +78,70 @@ const ERRORS: Record<string, string> = {
 /** The callback's error, in words. The value comes from the URL, so anything but a known message or a bare code gets a stock sentence. */
 const errorText = (err: string) => (Object.hasOwn(ERRORS, err) ? ERRORS[err] : /^[a-z0-9_]{1,60}$/.test(err) ? `Google answered "${err}". Try connecting again.` : "The connection didn't finish. Try connecting again.");
 
-/** Connect / reconnect / connected panel. `sp` carries ?connected=1 or ?google_error= from the callback. */
-export async function ConnectionPanel({ connection, sp }: { connection: Connection; sp: Record<string, string | string[] | undefined> }) {
-  const timeZone = await currentTimeZone();
+type SP = Record<string, string | string[] | undefined>;
+
+/**
+ * What a Google connect or disconnect came back with: `?connected=1` or `?google_error=` on /gsc, where the
+ * callback and Disconnect send the browser. The cards it used to sit in are in Settings > Connections now,
+ * so it stands on its own above the page and says where to go next.
+ */
+export function GoogleReturnNotice({ connection, sp, projectId }: { connection: Connection; sp: SP; projectId: number }) {
   const err = typeof sp.google_error === "string" ? sp.google_error : null;
+  const connected = sp.connected === "1" && connection.state === "connected";
+  if (!err && !connected) return null;
   return (
-    <Card>
+    <div className="mb-4 flex flex-col gap-3">
+      {err && (
+        <Callout tone="bad" title="Google connection failed">
+          {errorText(err)} The Google connection is in <ConnectionsLink projectId={projectId} anchor="google" />.
+        </Callout>
+      )}
+      {connected && (
+        <Callout title="Google is connected">
+          Pick a property for each project in <ConnectionsLink projectId={projectId} anchor="google" />, then the first sync starts.
+        </Callout>
+      )}
+    </div>
+  );
+}
+
+/** "Daily at 07:00 ET" as the end of a status line: "Syncs daily at 07:00 ET". */
+export const syncsWords = (job: ScheduledJob, timeZone: string) => {
+  const words = jobRhythmWords(job, timeZone);
+  return `Syncs ${words.charAt(0).toLowerCase()}${words.slice(1)}`;
+};
+
+/**
+ * Under a Search Console page's tabs: where the numbers come from, how fresh they are and when the next
+ * sync is, then a sync that is under way and a newest sync that failed. The sync card itself, with Sync
+ * now, is in Settings > Connections.
+ */
+export async function GscStatus({ project, last }: { project: Project & { gscProperty: string }; last?: string }) {
+  const timeZone = await currentTimeZone();
+  const [runs, failures] = await Promise.all([
+    syncRuns(project),
+    // A failed read of this can't be what takes the page down.
+    searchConsoleFailures([project], timeZone).catch((err) => {
+      console.error("[gsc] couldn't read the sync's failed checks", err);
+      return new Map<number, never>();
+    }),
+  ]);
+  const failure = failures.get(project.id);
+  return (
+    <>
+      <StatusLine items={[gscSource(project.gscProperty), last && `Data to ${formatDay(last)}`, syncsWords("google.gsc.sync", timeZone), <ConnectionsLink key="c" projectId={project.id} anchor="sync" />]} />
+      {/* A sync is marked slow, so the panel says it is running and doesn't refresh the page while it does. */}
+      <RunPanel runs={runs.filter((r) => r.id === "sync:gsc")} now={new Date()} />
+      {failure && <CheckFailureCallout title={failureWords(failure)} reason={failure.reason} from={last ? `The numbers below end on ${formatDay(last)}.` : null} link={{ label: `Open ${CONNECTIONS_LABEL}`, href: connectionsHref(project.id, failure.kind === "reconnect" ? "google" : "sync") }} />}
+    </>
+  );
+}
+
+/** Connect / reconnect / connected panel. What a connect came back with is said on /gsc (`GoogleReturnNotice`). */
+export async function ConnectionPanel({ connection }: { connection: Connection }) {
+  const timeZone = await currentTimeZone();
+  return (
+    <Card id="google" className="scroll-mt-4">
       <CardHeader
         title="Google: Search Console and Analytics"
         description="One sign-in connects both, and one Disconnect stops both. Search Console is Google's free report of the searches that show your site and the clicks they bring. GA4 is Google Analytics. SEOpen can only read them, never change anything."
@@ -93,12 +154,6 @@ export async function ConnectionPanel({ connection, sp }: { connection: Connecti
         }
       />
       <CardBody className="flex flex-col gap-3 text-sm">
-        {err && (
-          <Callout tone="bad" title="Google connection failed">
-            {errorText(err)}
-          </Callout>
-        )}
-        {sp.connected === "1" && connection.state === "connected" && <Callout title="Connected">Pick a property for each project below, then the first sync starts.</Callout>}
         {connection.state === "fixtures" && (
           <Callout tone="warn" title="Fixture data">
             SEOPEN_GOOGLE_FIXTURES=1 is set, so every Google number on these pages is generated test data, not your traffic.
@@ -199,15 +254,15 @@ export async function SyncStatus({ project }: { project: Project }) {
   const rows = [
     { label: "Search Console", property: project.gscProperty, s: gsc, on: googleOn, reconnect: reconnectGoogle, stop: stopUsingGoogle.bind(null, project.id, "gsc") },
     project.umamiSite
-      ? { label: "Umami", property: umamiName ?? `Website ${project.umamiSite}`, s: analytics, on: analyticsOn, reconnect: { href: "/ga4#umami", label: "Reconnect Umami" }, stop: setUmamiSite.bind(null, project.id), field: "umamiSite" }
+      ? { label: "Umami", property: umamiName ?? `Website ${project.umamiSite}`, s: analytics, on: analyticsOn, reconnect: { href: connectionsHref(project.id, "umami"), label: "Reconnect Umami" }, stop: setUmamiSite.bind(null, project.id), field: "umamiSite" }
       : project.plausibleSite
-      ? { label: "Plausible", property: project.plausibleSite, s: analytics, on: analyticsOn, reconnect: { href: "/ga4#plausible", label: "Reconnect Plausible" }, stop: setPlausibleSite.bind(null, project.id), field: "plausibleSite" }
+      ? { label: "Plausible", property: project.plausibleSite, s: analytics, on: analyticsOn, reconnect: { href: connectionsHref(project.id, "plausible"), label: "Reconnect Plausible" }, stop: setPlausibleSite.bind(null, project.id), field: "plausibleSite" }
       : project.posthogProject
-      ? { label: "PostHog", property: `Project ${project.posthogProject}`, s: analytics, on: analyticsOn, reconnect: { href: "/ga4#posthog", label: "Reconnect PostHog" }, stop: setPosthogProject.bind(null, project.id), field: "posthogProject" }
+      ? { label: "PostHog", property: `Project ${project.posthogProject}`, s: analytics, on: analyticsOn, reconnect: { href: connectionsHref(project.id, "posthog"), label: "Reconnect PostHog" }, stop: setPosthogProject.bind(null, project.id), field: "posthogProject" }
       : { label: "GA4", property: project.ga4Property, s: analytics, on: analyticsOn, reconnect: reconnectGoogle, stop: stopUsingGoogle.bind(null, project.id, "ga4") },
   ];
   return (
-    <Card>
+    <Card id="sync" className="scroll-mt-4">
       <CardHeader
         title="Sync"
         description={`Daily at ${zonedJobTime("07:00", timeZone)}. Re-pulls the last few days and backfills up to 16 months of history, oldest first.`}

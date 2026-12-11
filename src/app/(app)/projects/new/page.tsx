@@ -39,6 +39,8 @@ export default async function NewProjectPage() {
                 submitLabel={choices.submitLabel}
                 hint={choices.hint ?? undefined}
                 withCompetitors
+                // Only where the main button goes on to guided setup, which proposes them. On Free nothing else suggests any.
+                competitorsHint={choices.next?.value === "setup" ? "You can leave this empty: guided setup suggests competitors for you to pick." : undefined}
                 // Not awaited: the form shows at once and the properties stream in behind it.
                 googleChoices={googleChoices(workspaceId)}
                 analyticsChoices={otherSourceChoices(workspaceId, ws)}

@@ -40,7 +40,7 @@ import { offSiteReason, onProjectDomain } from "./domain";
 import { pageVariants } from "./measure";
 
 /**
- * The "Refresh this page" panel's data, shared by `/fixes/refresh`
+ * The "Refresh this page" panel's data, shared by `/content/refresh`
  * and the MCP tool `get_page_refresh`. Everything is read from stored data and one fetch of the page
  * itself, except People also ask, which comes from a saved Google results page or a priced lookup the
  * caller approves through `mayBuy`. That lookup only ever sends a keyword the project tracks or one the
@@ -49,7 +49,7 @@ import { pageVariants } from "./measure";
  */
 
 /** The panel's address for a page: what Fixes, Search Console Pages and Opportunities link to. */
-export const refreshHref = (url: string) => `/fixes/refresh?url=${encodeURIComponent(url)}`;
+export const refreshHref = (url: string) => `/content/refresh?url=${encodeURIComponent(url)}`;
 
 /** Fixes whose page the panel helps with: they're about what a page says or ranks for. */
 const REFRESH_CODES = new Set(["thin-content", "gsc-losing-clicks", "gsc-striking-distance", "gsc-low-ctr"]);

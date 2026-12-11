@@ -95,6 +95,18 @@ describe("the failed check's callout", () => {
   });
 });
 
+describe("a check under way", () => {
+  it("shows in the run panel with its count, and asks for no reload", async () => {
+    const run = { id: 9, status: "pending", kind: "manual", depth: 10, aiOverview: false, tasksDone: 3, tasksTotal: 10, createdAt: new Date(), finishedAt: null } as unknown as NonNullable<TrackerState["activeRun"]>;
+    const html = renderToStaticMarkup((await RunStatus({ state: state({ activeRun: run, newestRun: run }), runs: [run] })) as ReactElement);
+    expect(html).toContain("data-run-panel");
+    expect(html).toContain("3 of 10 keywords");
+    expect(html).toContain("Looking at the top 10 results.");
+    expect(html).toContain("looked up again first");
+    expect(html).not.toMatch(/reload/i);
+  });
+});
+
 describe("the button", () => {
   const hasResults = async (s: TrackerState) => {
     const el = (await CheckNowButtons({ project: { id: 1, workspaceId: 7 } as never, state: s })) as ReactElement<{ hasResults: boolean }>;

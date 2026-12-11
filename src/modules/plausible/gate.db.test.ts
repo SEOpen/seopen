@@ -22,7 +22,7 @@ vi.mock("@/lib/workspace/current", async () => {
     if (!ws) throw new Error("no workspace");
     return ws;
   };
-  return { currentWorkspace, workspaceScope: async () => ({ workspaceId: (await currentWorkspace()).id }) };
+  return { currentWorkspace, currentTimeZone: async () => "UTC", workspaceScope: async () => ({ workspaceId: (await currentWorkspace()).id }) };
 });
 vi.mock("@/lib/projects", async (original) => ({ ...(await original<typeof import("@/lib/projects")>()), getCurrentProject: async () => state.project }));
 vi.mock("next/cache", () => ({ refresh: () => {}, revalidatePath: () => {}, revalidateTag: () => {}, cacheLife: () => {}, cacheTag: () => {} }));
@@ -37,8 +37,10 @@ const ready = await testDb();
 const { db } = await import("@/db");
 const s = await import("@/db/schema");
 const { analyticsData } = await import("@/lib/mcp/data");
-const { default: Ga4Page } = await import("@/app/(app)/ga4/page");
-const { PageHeader } = await import("@/components/ui/page-header");
+const { default: Ga4Page } = await import("@/app/(app)/analytics/page");
+const { EmptyState } = await import("@/components/ui/empty-state");
+const { StatusLine } = await import("@/components/ui/status-line");
+const { AnalyticsSourceCards } = await import("@/modules/analytics-source/ui/source-cards");
 const { connectPlausible, setPlausibleSite } = await import("./actions");
 const { savePlausibleAccount } = await import("./account");
 const { PLAUSIBLE_CLOSED, plausibleOpen } = await import("./gate");
@@ -94,8 +96,13 @@ const elementsIn = (node: ReactNode): Element[] => {
   return [element, ...elementsIn(element.props.children)];
 };
 const analyticsPage = async () => elementsIn(await Ga4Page({ searchParams: Promise.resolve({}) } as never));
+/** The cards of the sources that aren't Google's, as the project's Connections tab shows them: the gate decides what is there. */
+const sourceCards = async () => elementsIn(await AnalyticsSourceCards({ project: state.project as never }));
 const shows = (page: Element[], component: unknown) => page.some((e) => e.type === component);
-const headerLine = (page: Element[]) => page.find((e) => e.type === PageHeader)?.props.description;
+/** What Analytics says with no source picked: the sources on offer. */
+const offerLine = (page: Element[]) => page.find((e) => e.type === EmptyState)?.props.description;
+/** The line under the tabs that names the source in use. */
+const statusLine = (page: Element[]) => ((page.find((e) => e.type === StatusLine)?.props as { items?: unknown[] } | undefined)?.items ?? []).filter((i) => typeof i === "string").join(" · ");
 
 describe("plausibleOpen", () => {
   it("is open to the internal plan and no other", () => {
@@ -179,7 +186,7 @@ describe.skipIf(!ready)("Plausible on the owner's workspace only", () => {
     });
   });
 
-  describe("the Analytics page, on fixtures", () => {
+  describe("the Analytics page and the Connections cards, on fixtures", () => {
     beforeEach(() => {
       process.env.SEOPEN_PLAUSIBLE_FIXTURES = "1";
     });
@@ -187,34 +194,33 @@ describe.skipIf(!ready)("Plausible on the owner's workspace only", () => {
     it("offers a Starter workspace GA4 and PostHog, with nothing of Plausible", async () => {
       await seed("starter");
       const page = await analyticsPage();
-      expect(shows(page, PlausiblePanel)).toBe(false);
+      expect(shows(await sourceCards(), PlausiblePanel)).toBe(false);
       expect(shows(page, PlausibleNotices)).toBe(false);
-      expect(headerLine(page)).toMatch(/from GA4 or PostHog,/);
-      expect(headerLine(page)).not.toMatch(/Plausible/);
+      expect(offerLine(page)).toMatch(/from GA4 or PostHog,/);
+      expect(offerLine(page)).not.toMatch(/Plausible/);
     });
 
     it("offers an internal workspace all three", async () => {
       await seed("internal");
-      const page = await analyticsPage();
-      expect(shows(page, PlausiblePanel)).toBe(true);
-      expect(headerLine(page)).toMatch(/GA4, PostHog, Plausible or Umami/);
+      expect(shows(await sourceCards(), PlausiblePanel)).toBe(true);
+      expect(offerLine(await analyticsPage())).toMatch(/GA4, PostHog, Plausible or Umami/);
     });
 
     it("gives no connect form or site picker to a Starter project that's already mapped", async () => {
       await seed("starter", { plausibleSite: SITE });
       const page = await analyticsPage();
-      expect(shows(page, PlausiblePanel)).toBe(false);
+      expect(shows(await sourceCards(), PlausiblePanel)).toBe(false);
       expect(shows(page, PlausibleNotices)).toBe(false);
-      expect(headerLine(page)).toMatch(/in Plausible/);
+      expect(statusLine(page)).toMatch(/in Plausible/);
     });
 
     it("gives that project only a way to stop using Plausible", async () => {
       await seed("starter", { plausibleSite: SITE });
-      expect(shows(await analyticsPage(), PlausibleStop)).toBe(true);
+      expect(shows(await sourceCards(), PlausibleStop)).toBe(true);
       await seed("starter");
-      expect(shows(await analyticsPage(), PlausibleStop)).toBe(false);
+      expect(shows(await sourceCards(), PlausibleStop)).toBe(false);
       await seed("internal", { plausibleSite: SITE });
-      expect(shows(await analyticsPage(), PlausibleStop)).toBe(false);
+      expect(shows(await sourceCards(), PlausibleStop)).toBe(false);
     });
   });
 

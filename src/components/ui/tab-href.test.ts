@@ -56,13 +56,13 @@ describe("docsHelpHref", () => {
     expect(docsHelpHref("/ai")).toBe("/docs/features/ai-visibility");
   });
   it("points the modules with no tab row at theirs, for the page header", () => {
-    expect(docsHelpHref("/ga4")).toBe("/docs/features/analytics");
+    expect(docsHelpHref("/analytics")).toBe("/docs/features/analytics");
     expect(docsHelpHref("/local")).toBe("/docs/features/local-seo");
     expect(docsHelpHref("/fixes")).toBe("/docs/features/fixes");
   });
   it("matches a whole segment only", () => {
     expect(docsHelpHref("/localize")).toBeNull();
-    expect(docsHelpHref("/ga4x")).toBeNull();
+    expect(docsHelpHref("/analyticsx")).toBeNull();
     expect(docsHelpHref("/constructor")).toBeNull();
   });
   it("drops the tab's query, so run can't travel", () => {

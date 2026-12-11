@@ -1,18 +1,16 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { formatNumber, formatRate } from "@/lib/format";
 import { projectScope } from "@/lib/workspace";
 import { LIKELY_BOT_LABEL } from "@/modules/google/bot-queries";
-import { gscSource, pageLabels, totalsFigures, totalsSentence } from "@/modules/google/brief";
+import { pageLabels, totalsFigures, totalsSentence } from "@/modules/google/brief";
 import { gscByPage, gscByQuery, gscSeries, gscTotals } from "@/modules/google/data";
 import { GscBriefing, gscContext } from "@/modules/google/ui/context";
-import { PropertyMapping } from "@/modules/google/ui/mapping";
 import { describePeriods, PeriodControls, previousLabel } from "@/modules/google/ui/period";
 import { PerformanceCharts } from "@/modules/google/ui/performance-charts";
-import { ConnectionPanel, GscTabs, SyncStatus } from "@/modules/google/ui/status";
+import { GoogleReturnNotice, GscStatus, GscTabs } from "@/modules/google/ui/status";
 import { performanceRows } from "@/modules/google/windowing";
 
 export const metadata = { title: "Search Console" };
@@ -35,8 +33,11 @@ export default async function GscPage({ searchParams }: PageProps<"/gsc">) {
 
   return (
     <>
-      <PageHeader title="Search Console" description={gscSource(project.gscProperty, data.last)} actions={<PeriodControls path="/gsc" sp={sp} choice={choice} />} />
+      <PageHeader title="Search Console" description="How your site does in Google Search: clicks, impressions, click-through rate and position over time." actions={<PeriodControls path="/gsc" sp={sp} choice={choice} />} />
       <GscTabs />
+      {/* A connect or a failed disconnect comes back to this page; the cards themselves are in Settings > Connections. */}
+      <GoogleReturnNotice connection={connection} sp={sp} projectId={project.id} />
+      <GscStatus project={project} last={data.last} />
       <GscBriefing sentence={totalsSentence(brief)} figures={totalsFigures(brief)} />
       <Section title="Performance" description={describePeriods(periods)} className="mt-6">
         <PerformanceCharts rows={performanceRows(series, prevSeries, periods, data.first)} previousLabel={previousLabel(choice.compare)} />
@@ -44,13 +45,6 @@ export default async function GscPage({ searchParams }: PageProps<"/gsc">) {
       <div className="mt-8 grid items-start gap-x-8 gap-y-8 @3xl/main:grid-cols-2">
         <TopList title="Top queries" noun="Query" href="/gsc/queries" allLabel="All queries" rows={queries} link={(k) => `/gsc/query?q=${encodeURIComponent(k)}`} />
         <TopList title="Top pages" noun="Page" href="/gsc/pages" allLabel="All pages" rows={pages} link={(k) => `/gsc/page?url=${encodeURIComponent(k)}`} strip />
-      </div>
-      <div className="mt-10 flex flex-col gap-6">
-        <SyncStatus project={project} />
-        <ConnectionPanel connection={connection} sp={sp} />
-        <Suspense fallback={<div className="panel h-40" />}>
-          <PropertyMapping currentProjectId={project.id} />
-        </Suspense>
       </div>
     </>
   );

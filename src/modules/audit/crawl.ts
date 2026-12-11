@@ -52,7 +52,7 @@ import type { DfsContentMatches, DfsDuplicateGroup, DfsItems, DfsLighthouse, Dfs
 export const ACTIVE_STATUSES = ["queued", "posting", "crawling", "importing"] as const;
 export const MAX_PAGES_LIMIT = 5000;
 /** A crawl still running after this long is given up on. */
-const STALE_AFTER_MS = 12 * 3600_000;
+export const STALE_AFTER_MS = 12 * 3600_000;
 /** A claimed post that never recorded a task id is checked against DataForSEO after this long. */
 const POSTING_TIMEOUT_MS = 10 * 60_000;
 const PAGE_SIZE = 1000;

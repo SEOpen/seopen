@@ -17,9 +17,7 @@ export function PositionBars({ items }: { items: Bucket[] }) {
             <span className="flex items-center gap-2">
               {/* Leaves 4rem on the longest bar, so its number always fits at the tip. */}
               <span className={cn("block h-2 shrink-0 rounded-sm", PAGE_ONE.has(i.label) ? "bg-secondary" : "bg-line-strong")} style={{ width: `calc(${ratio * 100}% - ${ratio * 4}rem)` }} />
-              <span className="data" title={`${i.count} keywords`}>
-                {formatNumber(i.count)}
-              </span>
+              <span className="data">{formatNumber(i.count)}</span>
             </span>
           </li>
         );
