@@ -30,7 +30,7 @@ export function marketIso(code: number): string | null {
 /**
  * Where a project's rankings are searched from: its city, else its country. Only rank tracking and
  * the live top 10 use this. Everything else stays on `locationCode`, because DataForSEO Labs
- * (Domain analysis, keyword metrics and ideas) answers a city code with 40501.
+ * (Domain research, keyword metrics and ideas) answers a city code with 40501.
  */
 export function trackedLocation(project: { locationCode: number; cityCode: number | null }): number {
   return project.cityCode ?? project.locationCode;

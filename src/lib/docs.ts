@@ -50,7 +50,7 @@ export const DOCS: DocsSection[] = [
       { slug: "features/site-audit", label: "Site audit" },
       { slug: "features/fixes", label: "Fixes" },
       { slug: "features/backlinks", label: "Backlinks" },
-      { slug: "features/domain-analysis", label: "Domain analysis" },
+      { slug: "features/domain-analysis", label: "Domain research" },
       { slug: "features/rankings", label: "Rankings" },
       { slug: "features/search-console", label: "Search Console" },
       { slug: "features/analytics", label: "Analytics" },

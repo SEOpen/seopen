@@ -172,7 +172,7 @@ export function projectMoves(results: ModuleResult[]): ProjectMove[] {
 }
 
 /**
- * What moved in Domain analysis and Local SEO. They aren't among the six numbers, so these never raise
+ * What moved in Domain research and Local SEO. They aren't among the six numbers, so these never raise
  * a project's flag or lead over them. They speak when a project has nothing else to compare.
  */
 function otherMoves(results: ModuleResult[]): Move[] {

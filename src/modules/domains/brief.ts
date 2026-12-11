@@ -1,4 +1,4 @@
-/** The top of each Domain analysis page, from the data the page has already loaded. Pure, so it's tested and costs nothing. */
+/** The top of each Domain research page, from the data the page has already loaded. Pure, so it's tested and costs nothing. */
 import type { FigureData } from "@/components/ui/figure";
 import { briefSentence, countDelta, countMove, countOf, countWord, MIN_WEIGHT, type Move } from "@/lib/brief";
 import { formatDay, formatNumber, formatPct, formatUsd } from "@/lib/format";
