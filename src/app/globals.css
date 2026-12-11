@@ -162,10 +162,10 @@
   --window-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.7);
   --band: #1c2027;
   --band-dot: #323844;
-  --column: #1c2027;
-  --column-panel: #262b34;
-  --column-panel-edge: transparent;
-  --column-inset: #323844;
+  --column: #171a20;
+  --column-panel: #1e222a;
+  --column-panel-edge: rgba(238, 240, 243, 0.07);
+  --column-inset: #272c35;
 }
 
 /* No script ran: follow the system. Same values as the dark block above. */
@@ -214,10 +214,10 @@
     --window-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.7);
     --band: #1c2027;
     --band-dot: #323844;
-    --column: #1c2027;
-    --column-panel: #262b34;
-    --column-panel-edge: transparent;
-    --column-inset: #323844;
+    --column: #171a20;
+    --column-panel: #1e222a;
+    --column-panel-edge: rgba(238, 240, 243, 0.07);
+    --column-inset: #272c35;
   }
 }
 
@@ -415,6 +415,37 @@
   }
 }
 
+/*
+ * Figures across the top of a panel, as one ruled band: every figure an equal cell, however many there are,
+ * split by hairlines. Two across on a phone, three on a narrow panel, then all of them in one row.
+ */
+@utility figure-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: clip;
+  border-top: 1px solid var(--line);
+  & > * {
+    padding: 16px 20px 18px;
+    box-shadow: -1px -1px 0 var(--line);
+  }
+  & > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  & > [data-empty="quiet"] > p {
+    color: var(--muted);
+  }
+  @container (min-width: 36rem) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    & > :last-child:nth-child(odd) {
+      grid-column: auto;
+    }
+  }
+  @container (min-width: 56rem) {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
 /* A table's column heads. */
 @utility table-head {
   font-size: 12px;
@@ -427,7 +458,9 @@
 @utility panel {
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--panel-edge);
+  box-shadow:
+    inset 0 0 0 1px var(--panel-edge),
+    0 1px 2px -1px rgba(22, 23, 27, 0.06);
 }
 
 /* Registered so it inherits as a length: cqi resolves here, against the main column, not again further down. */
@@ -534,6 +567,19 @@ body {
   color: var(--fg);
 }
 
+/*
+ * A Section whose content has no surface of its own is a panel: its heading and what is under it share one
+ * box. With a panel inside (a table, a card, a callout) it stays a bare heading over that panel, and inside
+ * a panel it is plain, so a box never sits in a box.
+ */
+[data-section]:not(:has(.panel, .figure-strip)):not(.panel [data-section]) {
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--panel-edge),
+    0 1px 2px -1px rgba(22, 23, 27, 0.06);
+  padding: 16px 20px 20px;
+}
 /* Text links keep an underline, so they aren't told apart by colour alone. A table column of links stays quiet, in the text colour. */
 a.text-accent[class~="hover:underline"]:not(td a) {
   text-decoration-line: underline;

@@ -12,7 +12,7 @@ import { isSidebarRail, navFoldedSnapshot, parseNavFolded, setNavFolded, setSide
 import { cn } from "@/lib/utils";
 import { ActivityIndicator } from "./activity-indicator";
 import { CommandPalette } from "./command-palette";
-import { focusRing, idle, NavLinks, railIcon, RowMark, rowClass, type NavFold } from "./nav-links";
+import { focusRing, idle, NavLinks, railIcon, rowClass, type NavFold } from "./nav-links";
 import { adminNav, adminPalette, appNav, appPalette, resolveCurrentId, type NavGroup, type PaletteGroup } from "./nav-model";
 import { ProjectSelect } from "./project-select";
 import { setShownProject } from "./shown-project";
@@ -232,7 +232,6 @@ function MenuLink({ href, icon: Icon, children }: { href: string; icon: LucideIc
 function DocsLink() {
   return (
     <a href="/docs" target="_blank" rel="noopener" title="Docs" className={cn(rowClass, idle)}>
-      <RowMark active={false} />
       <BookOpen aria-hidden className={railIcon} strokeWidth={1.5} />
       <span className="rail:sr-only">Docs</span>
     </a>

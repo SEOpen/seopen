@@ -69,7 +69,7 @@ export function axisMax(values: number[], position: boolean, yMax?: number): num
 }
 
 /** A column is a thin mark whatever room it has: the leftover is air. */
-const COLUMN_MAX = 16;
+const COLUMN_MAX = 36;
 const COLUMN_MIN = 3;
 const PREVIOUS_GAP = 2;
 
@@ -81,8 +81,8 @@ const PREVIOUS_GAP = 2;
 export function columnWidths(bucket: number, paired: boolean): { bar: number; previous: number; gap: number } {
   const room = bucket * 0.7;
   if (!paired) return { bar: Math.max(COLUMN_MIN, Math.min(COLUMN_MAX, room)), previous: 0, gap: 0 };
-  const bar = Math.max(COLUMN_MIN, Math.min(COLUMN_MAX, ((room - PREVIOUS_GAP) * 2) / 3));
-  return { bar, previous: Math.max(2, bar / 2), gap: PREVIOUS_GAP };
+  const bar = Math.max(COLUMN_MIN, Math.min(COLUMN_MAX, (room - PREVIOUS_GAP) / 1.6));
+  return { bar, previous: Math.max(2, bar * 0.6), gap: PREVIOUS_GAP };
 }
 
 /** A column from the baseline up, square at the bottom and rounded at the top. Open at the bottom when `closed` is false. */

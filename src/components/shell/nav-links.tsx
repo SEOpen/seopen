@@ -64,15 +64,10 @@ export const ICONS: Record<NavIconKey, LucideIcon> = {
 export const focusRing = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 export const rowClass = cn("flex h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors duration-[120ms] ease-instrument rail:justify-center rail:px-0", focusRing);
 export const idle = "text-secondary hover:bg-tile hover:text-fg";
-/** The selected row: one step above hover, with the blue square. */
+/** The selected row: one step above hover, with its icon in blue. */
 export const current = "bg-surface-2 font-medium text-fg";
-/** An icon only on the 56px rail, where it is the row's one label. The full sidebar is words, as the kit draws it. */
-export const railIcon = "hidden size-4 shrink-0 rail:block";
-
-/** The small blue square on the selected row. The rail has its blue icon instead. */
-export function RowMark({ active }: { active?: boolean }) {
-  return active ? <span aria-hidden className="size-1.5 shrink-0 rounded-[1px] bg-accent-fill rail:hidden" /> : null;
-}
+/** Every row has its icon: the row's one label on the 56px rail, and what the eye finds first in the full sidebar. */
+export const railIcon = "size-4 shrink-0 text-muted";
 
 /**
  * A module the plan doesn't include, marked on its row before a click finds out. A lock, not the words:
@@ -155,15 +150,14 @@ export function NavLinks({ groups, label = "Main", onOpen, fold }: { groups: Nav
                 <span aria-hidden className="hidden h-px w-full bg-line-soft rail:block" />
               </div>
             )}
-            <ul id={listId} className={cn("flex flex-col gap-0.5 md:gap-px", g.label && "ml-3 border-l border-tick pl-1.5 rail:ml-0 rail:border-l-0 rail:pl-0", !shown && (fold?.always ? "md:hidden rail:flex" : "short:hidden rail:flex"))}>
+            <ul id={listId} className={cn("flex flex-col gap-0.5 md:gap-px", !shown && (fold?.always ? "md:hidden rail:flex" : "short:hidden rail:flex"))}>
               {g.items.map((item) => {
                 const Icon = ICONS[item.icon];
                 if (onOpen) {
                   return (
                     <li key={item.label}>
                       <button type="button" onClick={() => onOpen(item)} title={rowTitle(item)} aria-current={item.active ? "page" : undefined} className={cn(rowClass, "w-full cursor-pointer text-left", item.active ? current : idle)}>
-                        <RowMark active={item.active} />
-                        <Icon aria-hidden className={cn(railIcon, item.active && "text-accent")} strokeWidth={1.5} />
+                        <Icon aria-hidden className={cn(railIcon, item.active && "text-accent!")} strokeWidth={1.5} />
                         <span className="min-w-0 truncate rail:sr-only">{item.label}</span>
                         <PlanMark text={item.badge} />
                       </button>
@@ -174,8 +168,7 @@ export function NavLinks({ groups, label = "Main", onOpen, fold }: { groups: Nav
                   <li key={item.label}>
                     {/* prefetch off: opening /projects/<id> switches the project cookie, so a prefetch must never reach it. */}
                     <Link href={item.href} prefetch={false} title={rowTitle(item)} aria-current={item.active ? "page" : undefined} className={cn(rowClass, item.active ? current : idle)}>
-                      <RowMark active={item.active} />
-                      <Icon aria-hidden className={cn(railIcon, item.active && "text-accent")} strokeWidth={1.5} />
+                      <Icon aria-hidden className={cn(railIcon, item.active && "text-accent!")} strokeWidth={1.5} />
                       <span className="min-w-0 truncate rail:sr-only">{item.label}</span>
                       <PlanMark text={item.badge} />
                     </Link>

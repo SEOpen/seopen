@@ -1,4 +1,4 @@
-import { ArrowRight, ExternalLink } from "lucide-react";
+import { ArrowRight, CircleAlert, ExternalLink, Loader, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Fragment, Suspense } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -8,12 +8,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { ModuleRow, ModuleRows, ModuleView, type AnyDashboardModule } from "@/components/ui/module-card";
 import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { StatusLine } from "@/components/ui/status-line";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { RetryButton } from "@/components/ui/retry-button";
 import { RunList } from "@/components/ui/run-list";
-import { Section } from "@/components/ui/section";
-import { WhatChanged, type ChangeRow } from "@/components/ui/what-changed";
+import type { ChangeRow } from "@/components/ui/what-changed";
+import { ICONS } from "@/components/shell/nav-links";
+import type { NavIconKey } from "@/components/shell/nav-model";
 import { watched } from "@/lib/activity";
 import { canSeeFixReports, isFree } from "@/lib/billing/gates";
 import { rules } from "@/plan-policy/rules";
@@ -38,7 +40,7 @@ import { ClicksPanel } from "./clicks-panel";
 import { buildHeadlines, HEADLINE_MODULES, scheduleRows, waitingEmpty } from "./dashboard-headlines";
 import { LOAD_TIMEOUT_MS, loadFailures, loadModules, withFailures, withTimeout } from "./dashboard-load";
 import { loadPanel } from "./dashboard-panel";
-import { AttentionList, FirstResults, ScheduleList } from "./home-parts";
+import { AttentionRows, FirstResults, ScheduleList } from "./home-parts";
 import { PanelKeywordsTable } from "./panel-keywords";
 
 const PLANS_HREF = rules.plansHref ?? "/";
@@ -47,6 +49,10 @@ const splitByPlan = <T extends { id: string }>(modules: T[], ws: Parameters<type
   included: modules.filter((m) => rules.planIncludes(ws, m.id)),
   onStarter: modules.filter((m) => !rules.planIncludes(ws, m.id)),
 });
+
+/** Each module's panel carries the icon its sidebar row has, so a number is found by the same mark in both places. */
+const MODULE_ICON: Record<string, NavIconKey> = { google: "gsc", ga4: "ga4", rank: "rank", audit: "audit", ai: "ai", local: "local", backlinks: "backlinks", domains: "domains", fixes: "fixes", keywords: "keywords" };
+const moduleIcon = (id: string): LucideIcon | undefined => (MODULE_ICON[id] ? ICONS[MODULE_ICON[id]] : undefined);
 
 const linkFocus = "rounded-sm focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const inlineLink = cn("underline-offset-3 hover:underline", linkFocus);
@@ -61,25 +67,30 @@ export async function ProjectDashboard({ project }: { project: Project }) {
   const comps = await listCompetitors(projectScope(project));
   return (
     <>
-      <PageHeader title="Overview" description="What is running, what needs attention and what changed, for this project." />
-      <StatusLine
-        items={[
-          <a
-            key="site"
-            href={`https://${project.domain}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${project.domain} (opens in a new tab)`}
-            className={cn("inline-flex min-h-6 items-center gap-1 align-middle text-accent underline-offset-3 hover:underline", linkFocus)}
-          >
-            {project.domain}
-            <ExternalLink aria-hidden className="size-3" strokeWidth={1.5} />
-          </a>,
-          `Rankings searched from ${trackedPlaceName(project)}`,
-          <Link key="competitors" href="/competitors" className={cn("underline-offset-3 hover:text-fg hover:underline", linkFocus)}>
-            {comps.length} competitor{comps.length === 1 ? "" : "s"}
-          </Link>,
-        ]}
+      <PageHeader
+        title="Overview"
+        description={
+          <StatusLine
+            className="mb-0"
+            items={[
+              <a
+                key="site"
+                href={`https://${project.domain}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${project.domain} (opens in a new tab)`}
+                className={cn("inline-flex min-h-6 items-center gap-1 align-middle text-accent underline-offset-3 hover:underline", linkFocus)}
+              >
+                {project.domain}
+                <ExternalLink aria-hidden className="size-3" strokeWidth={1.5} />
+              </a>,
+              `Rankings searched from ${trackedPlaceName(project)}`,
+              <Link key="competitors" href="/competitors" className={cn("underline-offset-3 hover:text-fg hover:underline", linkFocus)}>
+                {comps.length} competitor{comps.length === 1 ? "" : "s"}
+              </Link>,
+            ]}
+          />
+        }
       />
       <Suspense fallback={<PageSkeleton header={false} shape="home" label="Loading overview" />}>
         <Modules project={project} />
@@ -174,18 +185,19 @@ async function Modules({ project }: { project: Project }) {
       {/* Work in flight keeps the page fresh: a crawl's count moves every few seconds, the other checks' every half minute or so. */}
       {(crawling || working) && <AutoRefresh seconds={crawling ? 10 : 30} />}
 
-      <Section title="What's running" className="mt-0">
-        {runs.length > 0 ? (
-          <RunList runs={runs} now={new Date()} className="border-y border-line-soft" />
-        ) : (
-          <p className="text-sm text-secondary">{schedule.length ? "Nothing is running right now." : "Nothing is running yet. Checks start as each part of the project is set up."}</p>
+      <div className="flex flex-col gap-4">
+        {runs.length > 0 && (
+          <Panel title={working ? "Running now" : "Checks that need a look"} icon={working ? Loader : CircleAlert} flush>
+            <RunList runs={runs} now={new Date()} compact className="border-t border-line-soft px-5" />
+            {firstRun && (
+              <div className="border-t border-line-soft px-5 pb-4">
+                <FirstResults runs={runs} />
+              </div>
+            )}
+          </Panel>
         )}
-        {firstRun && <FirstResults runs={runs} />}
-        {schedule.length > 0 && <ScheduleList rows={schedule} />}
-      </Section>
-
       {notice && (
-        <div className="mt-8">
+        <div>
           <EmptyState
             title={notice.title}
             description={notice.description}
@@ -205,7 +217,7 @@ async function Modules({ project }: { project: Project }) {
         </div>
       )}
       {first && (
-        <div className="mt-8">
+        <div>
           <EmptyState
             title={`Nothing to show for ${project.name} yet`}
             description={
@@ -233,52 +245,52 @@ async function Modules({ project }: { project: Project }) {
         </div>
       )}
 
-      {((headlines && hasResults) || attention.items.length > 0) && (
-        <Section title="What needs attention" description={attention.items.length ? "Most urgent first. Each has one next step." : undefined}>
-          {attention.items.length > 0 ? <AttentionList items={attention.items} more={attention.more} /> : <p className="text-sm text-secondary">Nothing needs attention right now.</p>}
-        </Section>
-      )}
-
-      {headlines && hasResults && (
-        <Section title="What changed" description="Each number against its own baseline, which its caption names.">
-          <Briefing sentence={headlines.sentence} className="mb-7">
+        {headlines && hasResults && (
+          <Briefing sentence={headlines.sentence}>
             {headlines.figures.map((f) => (
               <FigureView key={f.id} data={f} />
             ))}
           </Briefing>
-          <div className="module-rail">
-            {panel.clicks && panel.clicks.days.length > 1 ? <ClicksPanel history={panel.clicks} /> : <NoClicks row={headlines.rows.find((r) => r.key === "clicks")} />}
-            {/* The figures already say why a module has no number, so the rail lists only what moved. */}
-            <WhatChanged rows={headlines.rows.filter((r) => r.state === "value")} also={headlines.also} />
-          </div>
-          {fixResults.length > 0 && (
-            <div className="mt-8">
-              <h3 className="text-[15px] font-medium">What your fixes did</h3>
-              <ul className="mt-2 flex max-w-[69ch] flex-col gap-1.5 text-sm text-secondary">
-                {fixResults.slice(0, 3).map((line) => (
-                  <li key={line.sentence}>{line.sentence}</li>
-                ))}
-              </ul>
-              <Link href="/fixes/done" className={cn("mt-2 inline-flex min-h-6 items-center gap-1 text-xs font-medium text-accent", inlineLink)}>
-                Every fix and its result
-                <ArrowRight aria-hidden className="size-3.5" strokeWidth={1.5} />
-              </Link>
-            </div>
-          )}
-          {panel.keywords && <PanelKeywordsTable data={panel.keywords} className="mt-8" />}
-        </Section>
-      )}
+        )}
 
-      {headlines && hasResults && loaded.length > 0 && (
-        <Section title="By module" description="Each part of the project, with what its numbers cover.">
-          {/* One column of rows at their own height, a hairline between them, no boxes. */}
-          <div className="divide-y divide-line border-t border-line">
+        {((headlines && hasResults) || attention.items.length > 0) && (
+          <div className="grid gap-4 @5xl/main:grid-cols-3">
+            {headlines && hasResults && (
+              <Panel className="@5xl/main:col-span-2" bodyClassName="pt-4!">
+                {panel.clicks && panel.clicks.days.length > 1 ? <ClicksPanel history={panel.clicks} /> : <NoClicks row={headlines.rows.find((r) => r.key === "clicks")} />}
+              </Panel>
+            )}
+            <Panel title="Needs attention" icon={CircleAlert} meta={attention.items.length ? "most urgent first" : undefined} flush className={cn(!(headlines && hasResults) && "@5xl/main:col-span-3")}>
+              <AttentionRows items={attention.items} more={attention.more} />
+            </Panel>
+          </div>
+        )}
+
+        {headlines && hasResults && panel.keywords && (
+          <Panel bodyClassName="pt-4!">
+            <PanelKeywordsTable data={panel.keywords} />
+          </Panel>
+        )}
+
+        {headlines && hasResults && fixResults.length > 0 && (
+          <Panel title="What your fixes did" icon={ICONS.fixes} href="/fixes/done" hrefLabel="Every fix">
+            <ul className="flex max-w-[80ch] flex-col gap-1.5 text-sm text-secondary">
+              {fixResults.slice(0, 3).map((line) => (
+                <li key={line.sentence}>{line.sentence}</li>
+              ))}
+            </ul>
+          </Panel>
+        )}
+
+        {headlines && hasResults && loaded.length > 0 && (
+          <div className="grid gap-4 @4xl/main:grid-cols-2">
             {loaded.map(({ module, data, note }) => (
-              <ModuleView key={module.id} module={module} data={data} note={note} />
+              <ModuleView key={module.id} module={module} data={data} note={note} icon={moduleIcon(module.id)} />
             ))}
           </div>
-        </Section>
-      )}
+        )}
+      </div>
+
       {waitingRows.length > 0 && (
         <ModuleRows title={free ? "Set up, not checked on Free" : "Waiting for first results"}>
           {waitingRows.map(({ module: m, text }) => (
@@ -303,6 +315,8 @@ async function Modules({ project }: { project: Project }) {
       )}
       {notSetUp.length > 0 && <NotSetUp modules={notSetUp} title={first ? "Also available" : "Not set up yet"} setupHref={first || free ? null : `/projects/${project.id}/setup`} />}
       {onStarter.length > 0 && <OnStarter modules={onStarter} />}
+      {schedule.length > 0 && <ScheduleList rows={schedule} />}
+      {runs.length === 0 && schedule.length === 0 && <p className="mt-6 text-xs text-muted">Nothing is running yet. Checks start as each part of the project is set up.</p>}
     </>
   );
 }

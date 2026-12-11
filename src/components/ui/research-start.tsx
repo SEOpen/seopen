@@ -18,10 +18,10 @@ export function startHref(href: string): string {
 
 function Rows({ title, rows, empty }: { title: string; rows: readonly StartRow[]; empty?: string }) {
   return (
-    <div className="min-w-0">
+    <div className="panel min-w-0 px-5 pt-4 pb-5">
       <h2 className="text-[15px] font-medium">{title}</h2>
       {rows.length ? (
-        <ul className="mt-2 divide-y divide-line-soft border-y border-line-soft">
+        <ul className="mt-2 divide-y divide-line-soft border-t border-line-soft">
           {rows.map((r) => (
             <li key={`${r.href}|${r.label}`}>
               <Link
@@ -69,8 +69,8 @@ export function ResearchStart({
   recentTitle?: string;
 }) {
   return (
-    <div className="mt-6 grid gap-x-10 gap-y-8 @3xl/main:grid-cols-2">
-      <div className="min-w-0">
+    <div className="mt-6 grid gap-4 @3xl/main:grid-cols-2">
+      <div className="panel min-w-0 px-5 pt-4 pb-5">
         <h2 className="text-[15px] font-medium">{showsTitle}</h2>
         <ul className="mt-2 flex flex-col gap-1.5 text-sm text-secondary">
           {shows.map((line) => (

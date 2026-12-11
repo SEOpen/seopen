@@ -42,13 +42,13 @@ export function Digits({ text, digitClassName = "digits" }: { text: string; digi
 /**
  * A change: a glyph for which way the number moved, its size, and a colour for better or worse.
  * Colour says better or worse, so screen readers get the word. `text` is what describeChange gives
- * ("+12.3%", "−2.3", "2.4 better"); the glyph replaces the sign. All of it is Geist Mono, words too.
+ * ("+12.3%", "−2.3", "2.4 better"); the glyph replaces the sign. It is set in Outfit like the figure it follows, with digits of one width.
  */
 export function Delta({ text, tone, up, className }: { text: string; tone: "good" | "bad" | "muted"; up?: boolean | null; className?: string }) {
   const signed = /^[+−-]/.test(text);
   const direction = up ?? (signed ? text.startsWith("+") : null);
   return (
-    <span className={cn("font-mono text-xs tracking-normal whitespace-nowrap", tone === "good" ? "text-good" : tone === "bad" ? "text-bad" : "text-muted", className)}>
+    <span className={cn("font-sans text-xs font-medium tracking-normal whitespace-nowrap tabular-nums", tone === "good" ? "text-good" : tone === "bad" ? "text-bad" : "text-muted", className)}>
       {direction != null && (
         <svg aria-hidden viewBox="0 0 8 8" className={cn("mr-1 inline-block size-[0.6em] align-[0.05em] fill-current", !direction && "rotate-180")}>
           <path d="M4 1 7.5 7h-7z" />

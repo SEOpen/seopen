@@ -44,12 +44,13 @@ describe("Delta", () => {
     expect(html).toContain("text-good");
   });
 
-  it("sets its digits and its words in mono, as the mockups do", () => {
+  it("sets its digits and its words in the figure's own face, with digits of one width", () => {
     const html = renderToStaticMarkup(<Delta text="2.4 better" tone="good" up />);
-    expect(html).toMatch(/^<span class="font-mono /);
+    expect(html).toMatch(/^<span class="font-sans /);
+    expect(html).toContain("tabular-nums");
     expect(html).toContain("2.4 better");
     const pts = renderToStaticMarkup(<Delta text="+1.4 pts" tone="good" />);
-    expect(pts).toMatch(/^<span class="font-mono /);
+    expect(pts).toMatch(/^<span class="font-sans /);
     expect(pts).toContain("1.4 pts");
   });
 
