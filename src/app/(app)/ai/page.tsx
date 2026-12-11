@@ -13,19 +13,19 @@ import { changeDelta } from "@/lib/brief";
 import { checkGate } from "@/lib/billing/check-gate";
 import { spendBlock, spendState } from "@/lib/billing/spend";
 import { checkIsMainAction, pageFailure } from "@/lib/check-failure";
-import { formatDate, formatDateTimeZoned, formatNumber, formatPct } from "@/lib/format";
+import { formatDate, formatNumber, formatPct } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
-import { mondayJobTime } from "@/lib/schedule";
+import { jobRhythmWords } from "@/lib/job-schedule";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
 import { aiFigures, aiSentence, platformCount, trendChart } from "@/modules/ai/brief";
-import { AiTabs, Bar, RunStatus } from "@/modules/ai/components/chrome";
+import { AiStatusLine, AiTabs, Bar, RunStatus } from "@/modules/ai/components/chrome";
 import { GoogleAiTraffic } from "@/modules/ai/components/google-ai-traffic";
 import { RunButton } from "@/modules/ai/components/run-controls";
 import { VisibilityTrend } from "@/modules/ai/components/visibility-trend";
 import { setIncludeBranded } from "@/modules/ai/actions";
 import { activeRun, getOverview, listPrompts, listRuns } from "@/modules/ai/data";
-import { aiFailure, aiRunLabel } from "@/modules/ai/failure";
+import { aiFailure } from "@/modules/ai/failure";
 import { withFailedPlatforms } from "@/modules/ai/metrics";
 import { PLATFORM_KEYS, PLATFORMS, platformLabel } from "@/modules/ai/platforms";
 import { estimateRun } from "@/modules/ai/run";
@@ -58,7 +58,7 @@ export default async function AiOverviewPage() {
   const onStarter = isFree(ws) && !prompts.length;
   const { current, previousByPlatform, failedByPlatform, sov, brands, promptCounts, includesBranded, lastRunAt } = overview;
   const nameOf = (domain: string) => brands.find((b) => b.domain === domain)?.name ?? domain;
-  const { days } = mondayJobTime("07:00", timeZone);
+  const weekly = jobRhythmWords("ai.run", timeZone);
   const shares = [...sov].sort((a, b) => b.answers - a.answers || Number(b.own) - Number(a.own));
   const silent = shares.filter((s) => !s.answers && !s.cited && !s.own);
   const chart = trendChart(overview);
@@ -72,7 +72,7 @@ export default async function AiOverviewPage() {
           // Free tracks no questions, so its page is about what it does see.
           onStarter
             ? `How often Google's AI Overviews and AI Mode show ${project.name}, from Search Console.`
-            : `How often ${ASSISTANTS} name ${project.name} when asked your tracked questions. ${aiRunLabel(lastRunAt ? formatDateTimeZoned(lastRunAt, timeZone) : null, failure)}, asked weekly on ${days}.`
+            : `How often ${ASSISTANTS} name ${project.name} when asked the questions you track.`
         }
         actions={
           onStarter ? undefined : (
@@ -91,6 +91,8 @@ export default async function AiOverviewPage() {
         }
       />
       <AiTabs />
+      {/* Free with nothing tracked reads Search Console only, which dates itself below. */}
+      {!onStarter && <AiStatusLine scope={projectScope(project)} answersAt={lastRunAt} />}
       <RunStatus scope={projectScope(project)} canRun={prompts.some((p) => p.active)} answersAt={lastRunAt} />
 
       {onStarter ? (
@@ -111,7 +113,7 @@ export default async function AiOverviewPage() {
           description={
             failure
               ? `The last run failed, so there's nothing to show yet.${failure.retry ? " Run now tries again." : ""}`
-              : `${prompts.length} prompt${prompts.length === 1 ? " is" : "s are"} tracked. Results appear after the first run (weekly on ${days}, or Run now).`
+              : `${prompts.length} prompt${prompts.length === 1 ? " is" : "s are"} tracked. Results appear after the first run (${weekly}, or Run now).`
           }
         />
       ) : (
@@ -123,8 +125,15 @@ export default async function AiOverviewPage() {
             ))}
           </Briefing>
 
+          <div className="panel mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+            <p className="min-w-0 flex-[1_1_18rem] text-sm text-secondary">Actions lists what to do about each prompt whose answers don&apos;t name you: a page to write, pages to get featured on, threads to join.</p>
+            <ButtonLink href="/ai/actions" variant="secondary" size="sm">
+              Open actions
+            </ButtonLink>
+          </div>
+
           <div className="grid gap-x-10 @3xl/main:grid-cols-2">
-            <Section title="Visibility by platform" description="Share of prompts whose latest answer mentions you">
+            <Section title="Visibility by platform" description="Share of each platform's latest answers that name you">
               <ul className="grid gap-4">
                 {byPlatform.map((p) => {
                   const prev = previousByPlatform.find((x) => x.platform === p.platform);
@@ -151,9 +160,7 @@ export default async function AiOverviewPage() {
                   .map((s) => (
                     <li key={s.domain} className="grid gap-1.5">
                       <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                        <span className={s.own ? "font-medium [overflow-wrap:anywhere]" : "[overflow-wrap:anywhere]"} title={s.domain}>
-                          {nameOf(s.domain)}
-                        </span>
+                        <span className={s.own ? "font-medium [overflow-wrap:anywhere]" : "[overflow-wrap:anywhere]"}>{nameOf(s.domain)}</span>
                         <span className="mr-auto text-xs text-muted">
                           named in {formatNumber(s.answers)}, cited in {formatNumber(s.cited)}
                         </span>
@@ -171,10 +178,17 @@ export default async function AiOverviewPage() {
             </Section>
           </div>
 
+          <Section
+            title="Trend"
+            description={`After each run: your visibility and each competitor's mention rate, as a % of the answers that came back.${chart.neverNamed ? ` ${chart.neverNamed} ${chart.neverNamed === 1 ? "competitor" : "competitors"} never named ${chart.neverNamed === 1 ? "isn't" : "aren't"} drawn.` : ""}`}
+          >
+            <VisibilityTrend rows={chart.rows} series={chart.series} />
+          </Section>
+
           {promptCounts.branded > 0 && promptCounts.nonBranded > 0 && (
             <Section
               title="Branded and generic prompts"
-              description={`Counted apart, whatever the setting above: a branded question names your brand, so its answers name you almost by definition and can hide how rarely AI recommends you unprompted. AI visibility run, ${lastRunAt ? formatDate(lastRunAt, timeZone) : "not run yet"}.`}
+              description={`Counted apart, whatever the setting above. A branded question names your brand, so its answers name you almost by definition. AI visibility run, ${lastRunAt ? formatDate(lastRunAt, timeZone) : "not run yet"}.`}
             >
               <ul className="grid gap-4">
                 {(
@@ -199,13 +213,6 @@ export default async function AiOverviewPage() {
               </ul>
             </Section>
           )}
-
-          <Section
-            title="Trend"
-            description={`After each run: your visibility and each competitor's mention rate, as a % of the answers that came back.${chart.neverNamed ? ` ${chart.neverNamed} ${chart.neverNamed === 1 ? "competitor" : "competitors"} never named ${chart.neverNamed === 1 ? "isn't" : "aren't"} drawn.` : ""}`}
-          >
-            <VisibilityTrend rows={chart.rows} series={chart.series} />
-          </Section>
         </>
       )}
 

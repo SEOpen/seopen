@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { NoProject } from "@/components/require-project";
 import { ActionForm } from "@/components/ui/action-form";
-import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Briefing } from "@/components/ui/briefing";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -10,6 +9,7 @@ import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { locationName } from "@/lib/dataforseo/locations";
 import { formatDate } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
@@ -84,10 +84,9 @@ export default async function TeardownPage({ params }: PageProps<"/competitors/t
 
   return (
     <>
-      <BackLink href="/competitors/teardowns">Teardowns</BackLink>
       <PageHeader
-        title={`Teardown: ${t.domain}`}
-        description={`${t.moves.length} ${t.moves.length === 1 ? "move" : "moves"} for your site, from ${t.findings.length} ${t.findings.length === 1 ? "finding" : "findings"}.`}
+        title={t.domain}
+        description={`A teardown of how ${t.domain} wins its search traffic: ${t.moves.length} ${t.moves.length === 1 ? "move" : "moves"} for your site, from ${t.findings.length} ${t.findings.length === 1 ? "finding" : "findings"}.`}
         actions={
           <a href={`/competitors/teardowns/${t.id}/markdown`} className={linkClass} download>
             Download Markdown
@@ -102,9 +101,7 @@ export default async function TeardownPage({ params }: PageProps<"/competitors/t
             {figures.length > 0 && figures.map((f) => <FigureView key={f.id} data={f} />)}
           </Briefing>
           {figures.length > 0 ? (
-            <p className="mt-2 text-xs text-muted">
-              {t.domain} in {locationName(t.locationCode)}, looked up {readAt ? formatDate(readAt, timeZone) : "recently"}. Provider estimates, not its real traffic.
-            </p>
+            <StatusLine className="mt-2 mb-0" items={[`${t.domain} in ${locationName(t.locationCode)}`, `Looked up ${readAt ? formatDate(readAt, timeZone) : "recently"}`, "Provider estimates, not its real traffic"]} />
           ) : (
             <p className="mt-3 text-xs text-muted">
               The saved numbers for {t.domain} have expired. <Link href={overviewHref} className="text-accent underline-offset-3 hover:underline">Open the Overview</Link> to look them up again.
