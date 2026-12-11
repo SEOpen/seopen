@@ -50,13 +50,15 @@ export default async function AlertsPage({ params }: PageProps<"/projects/[id]/a
         title="Alerts"
         description={`Problems on ${project.domain} found when a site audit crawl or a rank check finishes: a page with clicks that broke, a search crawler newly blocked, or a tracked keyword out of the top 10.`}
       />
+      {/* What happened beside what's watched for, where there's room. */}
+      <div className="grid items-start gap-4 @5xl/main:grid-cols-[minmax(0,1fr)_26rem]">
       <Section
         title="History"
         className="mt-0"
         description={history.length ? `${formatNumber(open)} open. ${history.length === HISTORY ? `The latest ${HISTORY}, newest first.` : "Newest first."} An alert closes when a later check finds it fixed.` : undefined}
       >
         {history.length ? (
-          <ul className="panel max-w-3xl divide-y divide-line-soft">
+          <ul className="panel divide-y divide-line-soft">
             {history.map((a) => (
               <li key={a.id} id={`alert-${a.id}`} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 [overflow-wrap:anywhere]">
                 <div className="min-w-0 max-w-xl">
@@ -95,7 +97,7 @@ export default async function AlertsPage({ params }: PageProps<"/projects/[id]/a
           />
         )}
       </Section>
-      <Card id="rules" className="mt-8 max-w-3xl scroll-mt-20">
+      <Card id="rules" className="scroll-mt-20">
         <CardHeader title="Rules" description="Each rule is on unless you turn it off. Turning one off stops new alerts; the history stays." />
         <ul className="divide-y divide-line-soft">
           {rules.map(({ rule, enabled }) => {
@@ -119,6 +121,7 @@ export default async function AlertsPage({ params }: PageProps<"/projects/[id]/a
         </ul>
         <CardBody className="border-t border-line-soft text-xs text-muted">{emailLine(recapOpen(workspace), me)}</CardBody>
       </Card>
+      </div>
     </>
   );
 }

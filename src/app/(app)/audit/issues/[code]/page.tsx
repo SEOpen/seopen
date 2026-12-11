@@ -1,3 +1,4 @@
+import { CircleHelp, Wrench } from "lucide-react";
 import { notFound } from "next/navigation";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
@@ -6,6 +7,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
+import { Panel } from "@/components/ui/panel";
 import { Section } from "@/components/ui/section";
 import { StatusLine } from "@/components/ui/status-line";
 import { getCurrentProject } from "@/lib/projects";
@@ -62,15 +64,13 @@ export default async function IssuePage({ params, searchParams }: PageProps<"/au
           ))}
         </Briefing>
       )}
-      <div className="my-6 grid max-w-[68rem] gap-x-8 gap-y-4 text-sm @2xl/main:grid-cols-2">
-        <div>
-          <h2 className="text-[13px] font-medium">Why it matters</h2>
-          <p className="mt-1 text-secondary">{def.why}</p>
-        </div>
-        <div>
-          <h2 className="text-[13px] font-medium">How to fix</h2>
-          <p className="mt-1 text-secondary">{def.fix}</p>
-        </div>
+      <div className="my-4 grid gap-4 @2xl/main:grid-cols-2">
+        <Panel title="Why it matters" icon={CircleHelp}>
+          <p className="max-w-[69ch] text-sm text-secondary">{def.why}</p>
+        </Panel>
+        <Panel title="How to fix" icon={Wrench}>
+          <p className="max-w-[69ch] text-sm text-secondary">{def.fix}</p>
+        </Panel>
       </div>
       {!crawl ? (
         <EmptyState title="No finished crawl yet" description="After a crawl, the URLs that fail this check are listed here." action={<ButtonLink href="/audit/crawls">Start a crawl</ButtonLink>} />
