@@ -439,11 +439,18 @@
     & > :last-child:nth-child(odd) {
       grid-column: auto;
     }
+    /* Four figures sit two by two, so the fourth isn't left alone on a row of three. */
+    &:has(> :nth-child(4):last-child) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   @container (min-width: 56rem) {
     grid-template-columns: none;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
+    &:has(> :nth-child(4):last-child) {
+      grid-template-columns: none;
+    }
   }
 }
 /* A table's column heads. */
