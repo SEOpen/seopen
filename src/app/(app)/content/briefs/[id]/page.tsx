@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
-import { FigureStrip, FigureView } from "@/components/ui/figure";
+import { FigureView } from "@/components/ui/figure";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { StatusLine } from "@/components/ui/status-line";
 import { formatDate, formatNumber } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
+import { cn } from "@/lib/utils";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone } from "@/lib/workspace/current";
 import { deleteBriefAction, saveBriefAnswers, saveBriefOptions } from "@/modules/content-briefs/actions";
@@ -32,6 +33,16 @@ const ExternalLink = ({ url, children }: { url: string; children?: ReactNode }) 
     {children ?? url}
   </a>
 );
+
+/** A warning inside a section that is already a panel: a dot and a line, so a box never sits in a box. */
+function Caution({ children }: { children: ReactNode }) {
+  return (
+    <p className="grid grid-cols-[8px_minmax(0,1fr)] gap-3 text-sm text-secondary">
+      <span aria-hidden className="mt-1.5 size-2 rounded-full bg-warn-mark" />
+      <span className="[overflow-wrap:anywhere]">{children}</span>
+    </p>
+  );
+}
 
 export default async function BriefPage({ params }: PageProps<"/content/briefs/[id]">) {
   const project = await getCurrentProject();
@@ -82,11 +93,12 @@ export default async function BriefPage({ params }: PageProps<"/content/briefs/[
       )}
 
       <Section title="1. Target" description={src(t.source)}>
-        <FigureStrip label="Main keyword">
+        {/* The section is a panel, so its figures are a ruled band across it, not tiles of their own. */}
+        <div role="group" aria-label="Main keyword" className={cn("figure-board -mx-5", t.merged.length > 0 ? "border-b border-line" : "-mb-5")}>
           <FigureView data={{ id: "volume", state: "value", label: "Searches a month", value: n(t.volume), delta: null, caption: t.keyword }} />
           <FigureView data={{ id: "kd", state: "value", label: "Difficulty", value: n(t.kd), delta: null, caption: "0 to 100" }} />
           <FigureView data={{ id: "intent", state: "value", label: "Intent", value: t.intent ?? "Not known", delta: null, caption: "provider's estimate" }} />
-        </FigureStrip>
+        </div>
         {t.merged.length > 0 && (
           <div className="mt-4 text-sm">
             <p className="text-secondary">Also targeted on this page ({src(t.mergedSource)}):</p>
@@ -109,8 +121,8 @@ export default async function BriefPage({ params }: PageProps<"/content/briefs/[
             </p>
             {(brief.serp.warning || brief.serp.fit) && (
               <div className="mt-3 grid gap-2">
-                {brief.serp.warning && <Callout tone="warn">{brief.serp.warning}</Callout>}
-                {brief.serp.fit && <Callout tone="warn">{brief.serp.fit}</Callout>}
+                {brief.serp.warning && <Caution>{brief.serp.warning}</Caution>}
+                {brief.serp.fit && <Caution>{brief.serp.fit}</Caution>}
               </div>
             )}
             <ol className="mt-4 grid gap-2 text-sm">
@@ -224,13 +236,19 @@ export default async function BriefPage({ params }: PageProps<"/content/briefs/[
       <Section title="7. Only you can add these" description="Required. The angle the top 3 miss, and what only you have. Without them the page reads like every other result.">
         <ActionForm action={saveBriefAnswers.bind(null, project.id, view.id)} className="grid max-w-3xl gap-4">
           <div className="grid gap-1.5">
-            <Label htmlFor="angle">The angle the top 3 all miss {fill.angle?.trim() ? "" : <Badge tone="warn">{TO_FILL}</Badge>}</Label>
+            <Label htmlFor="angle">
+              <span className="flex flex-wrap items-center gap-2">
+                The angle the top 3 all miss {fill.angle?.trim() ? "" : <Badge tone="warn">{TO_FILL}</Badge>}
+              </span>
+            </Label>
             <Textarea id="angle" name="angle" rows={3} maxLength={FIELD_MAX.angle} defaultValue={fill.angle ?? ""} placeholder="What none of them says that you can, from section 5." />
           </div>
           {brief.ownerInputs.map((input) => (
             <div key={input.id} className="grid gap-1.5">
               <Label htmlFor={`input-${input.id}`}>
-                {input.prompt} {fill.inputs?.[input.id]?.trim() ? "" : <Badge tone="warn">{TO_FILL}</Badge>}
+                <span className="flex flex-wrap items-center gap-2">
+                  {input.prompt} {fill.inputs?.[input.id]?.trim() ? "" : <Badge tone="warn">{TO_FILL}</Badge>}
+                </span>
               </Label>
               <Textarea id={`input-${input.id}`} name={`input:${input.id}`} rows={3} maxLength={FIELD_MAX.input} defaultValue={fill.inputs?.[input.id] ?? ""} />
             </div>

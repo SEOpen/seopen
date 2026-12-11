@@ -95,21 +95,28 @@ export default async function TeardownPage({ params }: PageProps<"/competitors/t
       />
 
       {/* One column on a narrow screen: verdict and moves, then the rail, then the evidence. From 64rem the rail sits beside both. */}
-      <div className="module-rail mt-2">
+      <div className="module-rail mt-2 gap-4!">
         <div className="@5xl/main:col-start-1 @5xl/main:row-start-1">
-          <Briefing sentence={lead}>
+          {/* The verdict, its numbers, then the rest of the summary and where the numbers came from, all in the one panel. */}
+          <Briefing
+            sentence={lead}
+            foot={
+              <>
+                <Paragraphs text={rest} className="py-1" />
+                {figures.length > 0 ? (
+                  <StatusLine className="mb-0" items={[`${t.domain} in ${locationName(t.locationCode)}`, `Looked up ${readAt ? formatDate(readAt, timeZone) : "recently"}`, "Provider estimates, not its real traffic"]} />
+                ) : (
+                  <p>
+                    The saved numbers for {t.domain} have expired. <Link href={overviewHref} className="text-accent underline-offset-3 hover:underline">Open the Overview</Link> to look them up again.
+                  </p>
+                )}
+              </>
+            }
+          >
             {figures.length > 0 && figures.map((f) => <FigureView key={f.id} data={f} />)}
           </Briefing>
-          {figures.length > 0 ? (
-            <StatusLine className="mt-2 mb-0" items={[`${t.domain} in ${locationName(t.locationCode)}`, `Looked up ${readAt ? formatDate(readAt, timeZone) : "recently"}`, "Provider estimates, not its real traffic"]} />
-          ) : (
-            <p className="mt-3 text-xs text-muted">
-              The saved numbers for {t.domain} have expired. <Link href={overviewHref} className="text-accent underline-offset-3 hover:underline">Open the Overview</Link> to look them up again.
-            </p>
-          )}
-          <Paragraphs text={rest} className="mt-6" />
 
-          <Section title="Moves for your site" className="mt-10">
+          <Section title="Moves for your site" className="mt-4">
             <ol className="border-t border-line-soft">
               {t.moves.map((m, i) => (
                 <li key={i} className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 border-b border-line-soft py-6 @2xl/main:grid-cols-[3rem_minmax(0,1fr)]">
@@ -169,7 +176,7 @@ export default async function TeardownPage({ params }: PageProps<"/competitors/t
         </aside>
 
         {t.findings.length > 0 && (
-          <Section title={`What ${t.domain} does`} description="The evidence behind the moves, read off the site and its numbers." className="mt-4 @5xl/main:col-start-1 @5xl/main:row-start-2 @5xl/main:mt-10">
+          <Section title={`What ${t.domain} does`} description="The evidence behind the moves, read off the site and its numbers." className="mt-0 @5xl/main:col-start-1 @5xl/main:row-start-2">
             <div className="flex flex-col divide-y divide-line-soft">
               {t.findings.map((f, i) => (
                 <article key={i} className="py-5 first:pt-1">
