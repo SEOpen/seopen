@@ -334,6 +334,9 @@
     & > :last-child:nth-child(odd) {
       grid-column: 1 / -1;
     }
+  }  /* Four tiles sit two by two until all four fit on one row (44rem), so the fourth isn't left alone under three. */
+  &:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(auto-fit, minmax(max(min(10.5rem, 45%), min(45%, (44rem - 100%) * 999)), 1fr));
   }
 }
 
@@ -443,6 +446,16 @@
     &:has(> :nth-child(4):last-child) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    /* Five figures sit three over two, the two sharing the row's width, so no cell is left empty. */
+    &:has(> :nth-child(5):last-child) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      & > * {
+        grid-column: span 2;
+      }
+      & > :nth-child(n + 4) {
+        grid-column: span 3;
+      }
+    }
   }
   @container (min-width: 56rem) {
     grid-template-columns: none;
@@ -450,6 +463,13 @@
     grid-auto-columns: minmax(0, 1fr);
     &:has(> :nth-child(4):last-child) {
       grid-template-columns: none;
+    }
+    &:has(> :nth-child(5):last-child) {
+      grid-template-columns: none;
+      & > *,
+      & > :nth-child(n + 4) {
+        grid-column: auto;
+      }
     }
   }
 }
