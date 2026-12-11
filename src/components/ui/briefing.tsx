@@ -1,17 +1,22 @@
 import type { ReactNode } from "react";
-import { FigureStrip } from "./figure";
+import { cn } from "@/lib/utils";
 
 /**
- * The top of every module page: one plain sentence saying what changed and against what, then three or
- * four figures. The sentence comes from a pure function over stored data, so it costs nothing to load,
- * and "nothing moved" is a real, calm answer.
+ * The top of every module page, as one panel: a plain sentence saying what changed and against what, then
+ * three or four figures in a ruled band under it. The sentence comes from a pure function over stored
+ * data, so it costs nothing to load, and "nothing moved" is a real, calm answer. The figures lead the eye;
+ * the sentence is the one line that says what they add up to.
  */
 export function Briefing({ sentence, children, className }: { sentence: ReactNode; children?: ReactNode; className?: string }) {
   return (
-    <div className={className}>
+    <section aria-label="Summary" className={cn("panel @container overflow-clip", className)}>
       {/* A sentence can name a project or quote a domain with nowhere to break, which on a phone would widen the page. */}
-      <p className="max-w-[51ch] text-[19px] leading-[27px] font-normal tracking-[-0.01em] md:text-[22px] md:leading-[30px] [overflow-wrap:anywhere] text-pretty text-fg">{sentence}</p>
-      {children && <FigureStrip className="mt-4">{children}</FigureStrip>}
-    </div>
+      <p className="max-w-[80ch] px-5 py-4 text-[17px] leading-6 font-medium tracking-[-0.01em] text-pretty text-fg [overflow-wrap:anywhere]">{sentence}</p>
+      {children && (
+        <div role="group" aria-label="Key numbers" className="figure-board">
+          {children}
+        </div>
+      )}
+    </section>
   );
 }

@@ -3,8 +3,8 @@ import { axisMax, chartReadout, columnPath, columnWidths, marksOn, marksSummary 
 
 describe("columnWidths", () => {
   it("caps a column however much room its bucket has", () => {
-    expect(columnWidths(200, false).bar).toBe(16);
-    expect(columnWidths(200, true).bar).toBe(16);
+    expect(columnWidths(200, false).bar).toBe(36);
+    expect(columnWidths(200, true).bar).toBe(36);
   });
 
   it("keeps a thin column in a narrow bucket, with a floor", () => {

@@ -36,17 +36,16 @@ describe("ModuleFrame", () => {
       </ModuleFrame>,
     );
 
-  it("is a row with no box: the title link and what it covers, then the figures", () => {
+  it("is a panel: the title link and what it covers, then the figures", () => {
     const html = frame("Oct 20");
-    expect(html).not.toContain("panel");
-    expect(html).toContain("@3xl/main:grid-cols-[13.75rem_minmax(0,1fr)]");
+    expect(html).toMatch(/^<section [^>]*class="panel @container /);
     expect(words(html)).toBe("Rankings 31 keywords · vs Oct 20 Figures");
   });
 
   it("has the one link, with its arrow inside for the eye only", () => {
     const html = frame();
     expect(html.match(/<a /g)).toHaveLength(1);
-    expect(html).toMatch(/<a [^>]*href="\/rank"[^>]*>Rankings<svg[^>]*aria-hidden="true"/);
+    expect(html).toMatch(/<a [^>]*href="\/rank"[^>]*><span[^>]*>Rankings<\/span><svg[^>]*aria-hidden="true"/);
   });
 
   it("says when there's nothing earlier", () => {

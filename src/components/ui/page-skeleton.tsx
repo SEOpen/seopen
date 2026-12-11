@@ -11,7 +11,7 @@ export function TabsPlaceholder() {
  *   table     a toolbar and rows, with no figures (lists: saved lists, briefs, alerts, teardowns).
  *   form      titled cards of fields (settings, new project, guided setup).
  *   research  a search bar, then what a lookup shows (a lookup page before it has run).
- *   home      three titled sections, as the project home.
+ *   home      the summary panel, then panels in a grid, as the project home.
  */
 export type PageShape = "report" | "table" | "form" | "research" | "home";
 
@@ -28,16 +28,34 @@ function Rows({ n = 6 }: { n?: number }) {
   );
 }
 
-function Figures() {
+/** The summary panel's place: the sentence, then its figures as one ruled band. */
+function Summary() {
   return (
-    <div className="figure-strip mt-4">
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i}>
-          <div className={`h-4 w-20 ${bar}`} />
-          <div className={`mt-2 h-[31px] w-24 ${bar}`} />
-          <div className={`mt-1.5 h-[18px] w-28 max-w-full ${bar}`} />
-        </div>
-      ))}
+    <div className="panel @container overflow-clip">
+      <div className="px-5 py-4">
+        <div className={`h-6 w-[32rem] max-w-full ${bar}`} />
+      </div>
+      <div className="figure-board">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i}>
+            <div className={`h-4 w-20 ${bar}`} />
+            <div className={`mt-2 h-[31px] w-24 ${bar}`} />
+            <div className={`mt-1.5 h-[18px] w-28 max-w-full ${bar}`} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A panel's place: its heading, then rows. */
+function PanelRows({ n = 3, className }: { n?: number; className?: string }) {
+  return (
+    <div className={`panel px-5 pt-4 pb-2 ${className ?? ""}`}>
+      <div className={`h-5 w-40 ${bar}`} />
+      <div className="mt-2">
+        <Rows n={n} />
+      </div>
     </div>
   );
 }
@@ -95,28 +113,20 @@ function Body({ shape }: { shape: PageShape }) {
   }
   if (shape === "home") {
     return (
-      <>
-        {[0, 1].map((s) => (
-          <div key={s} className={s ? "mt-8" : undefined}>
-            <div className={`h-5 w-40 ${bar}`} />
-            <div className="mt-3">
-              <Rows n={3} />
-            </div>
-          </div>
-        ))}
-        <div className="mt-8">
-          <div className={`h-5 w-32 ${bar}`} />
-          <div className={`mt-3 h-[26px] w-[32rem] max-w-full ${bar}`} />
-          <Figures />
+      <div className="flex flex-col gap-4">
+        <Summary />
+        <div className="grid gap-4 @5xl/main:grid-cols-3">
+          <PanelRows n={4} className="@5xl/main:col-span-2" />
+          <PanelRows n={3} />
         </div>
-      </>
+        <PanelRows n={5} />
+      </div>
     );
   }
   return (
     <>
-      <div className={`h-[26px] w-[32rem] max-w-full ${bar}`} />
-      <Figures />
-      <div className="mt-6">
+      <Summary />
+      <div className="panel mt-6 px-5 py-2">
         <Rows />
       </div>
     </>

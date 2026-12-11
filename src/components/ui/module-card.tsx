@@ -216,7 +216,7 @@
  * - Numbers: formatNumber (compacts at 100K), formatPct for ratios, formatUsd(n, 0) for money.
  * - Copy is sentence case, no trailing periods in describe(), baseline() or setup.text.
  */
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Children, useId, type ComponentProps, type ReactNode } from "react";
 import type { CheckFailure } from "@/lib/check-failure";
@@ -281,13 +281,14 @@ const linkFocus = "rounded-sm focus-visible:outline-1 focus-visible:outline-offs
 const touchArea = "relative @max-2xl/main:after:absolute @max-2xl/main:after:-inset-x-1 @max-2xl/main:after:-inset-y-2.5";
 
 /**
- * One module's row of the Overview, shared by every module: no box, the title and what it covers on the
- * left, the figures on the right. Below @3xl/main it stacks. The page draws the hairlines between rows.
- * Pages render this through <ModuleView>.
+ * One module's panel on the Overview, shared by every module: its icon and name as the way in, what its
+ * numbers cover under that, then the figures. It is a container, so the figures lay out by the panel's
+ * width. Pages render this through <ModuleView>.
  */
 export function ModuleFrame({
   label,
   href,
+  icon: Icon,
   description,
   baseline,
   headingAs: Heading = "h2",
@@ -295,6 +296,7 @@ export function ModuleFrame({
 }: {
   label: string;
   href: string;
+  icon?: LucideIcon;
   description?: ReactNode;
   /** What the module's changes compare against. Null: nothing earlier. Undefined: it has no changes. */
   baseline?: string | null;
@@ -303,12 +305,13 @@ export function ModuleFrame({
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="grid min-w-0 gap-x-8 gap-y-3 py-5 @3xl/main:grid-cols-[13.75rem_minmax(0,1fr)]">
+    <section aria-labelledby={id} className="panel @container flex min-w-0 flex-col px-5 pt-4 pb-5">
       <header className="min-w-0">
-        <Heading id={id} className="text-[15px] font-medium">
-          <Link href={href} className={cn("group inline-flex min-h-6 items-center gap-1.5 decoration-tick underline-offset-4 hover:underline", linkFocus, touchArea)}>
-            {label}
-            <ArrowRight aria-hidden className="size-3.5 text-muted transition-colors duration-[120ms] ease-instrument group-hover:text-fg motion-reduce:transition-none" strokeWidth={1.5} />
+        <Heading id={id} className="text-[15px] leading-6 font-medium">
+          <Link href={href} className={cn("group flex min-h-6 items-center gap-2", linkFocus, touchArea)}>
+            {Icon && <Icon aria-hidden className="size-4 shrink-0 text-muted" strokeWidth={1.5} />}
+            <span className="min-w-0 decoration-tick underline-offset-4 group-hover:underline">{label}</span>
+            <ChevronRight aria-hidden className="ml-auto size-4 shrink-0 text-muted transition-colors duration-[120ms] ease-instrument group-hover:text-fg motion-reduce:transition-none" strokeWidth={1.5} />
           </Link>
         </Heading>
         {(description || baseline !== undefined) && (
@@ -319,17 +322,17 @@ export function ModuleFrame({
           </p>
         )}
       </header>
-      <div className="flex min-w-0 flex-col gap-5">{children}</div>
+      <div className="mt-4 flex min-w-0 flex-1 flex-col gap-5">{children}</div>
     </section>
   );
 }
 
 /** Renders a module's View inside its frame. */
-export function ModuleView<Data>({ module, data, headingAs, note }: { module: DashboardModule<Data>; data: Data; headingAs?: "h2" | "div"; /** Said after the description: a newer check failed, so these numbers are older than that. */ note?: string }) {
+export function ModuleView<Data>({ module, data, headingAs, note, icon }: { module: DashboardModule<Data>; data: Data; headingAs?: "h2" | "div"; /** Said after the description: a newer check failed, so these numbers are older than that. */ note?: string; icon?: LucideIcon }) {
   const { View } = module;
   const description = module.describe(data);
   return (
-    <ModuleFrame label={module.label} href={module.href} description={note ? <>{description} · {note}</> : description} baseline={module.baseline?.(data)} headingAs={headingAs}>
+    <ModuleFrame label={module.label} href={module.href} icon={icon} description={note ? <>{description} · {note}</> : description} baseline={module.baseline?.(data)} headingAs={headingAs}>
       <View data={data} />
     </ModuleFrame>
   );
