@@ -18,7 +18,7 @@ export default async function LocalSettingsPage({ params }: PageProps<"/local/[b
   return (
     <>
       <BusinessTop page={page} resultsBelow={false} />
-      <div className="grid max-w-2xl gap-6">
+      <div className="grid items-start gap-4 @4xl/main:grid-cols-2">
         <Card>
           <CardHeader title="Grid and schedule" description="Centred on your listing. Changes apply from the next check; past checks keep their grid." />
           <CardBody>
