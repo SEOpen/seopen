@@ -12,10 +12,17 @@ import { failureLine } from "@/lib/check-failure";
  *   3. more errors in the latest crawl than in the one before it
  *   4. other open alerts, such as a keyword leaving the top 10
  *   5. the fixes worth most, in the order the Fixes page ranks them
- *   6. Search Console not connected, which every "what changed" figure leans on
- * The list is capped, and a kind with more than it shows says how many more.
+ *   6. pages Google hasn't indexed that are ready for an indexing request
+ *   7. open AI visibility actions
+ *   8. Search Console not connected, which every "what changed" figure leans on
+ * Kinds 6 to 8 are one line each, a count with a way to its own list, and always keep their place:
+ * the kinds before them share what is left of the cap, so three fixes can't hide that another list
+ * has work in it. A kind with more than it shows says how many more.
+ *
+ * Search Console's Opportunities aren't here: nothing stores that one was handled, so a line for
+ * them would never leave the list.
  */
-export type AttentionKind = "failed" | "alert" | "errors" | "fix" | "setup";
+export type AttentionKind = "failed" | "alert" | "errors" | "fix" | "indexing" | "ai" | "setup";
 
 export interface AttentionItem {
   id: string;
@@ -35,6 +42,10 @@ export interface AttentionInput {
   /** Errors in the latest crawl minus the crawl before it: a net change, not a count of new ones. Null with fewer than two crawls. */
   errorsUp: number | null;
   fixes: { top: readonly { id: number; title: string; path: string; issue: string }[]; total: number };
+  /** Pages not indexed that can be sent to Google now (Indexing's "Request indexing" list). Zero when Search Console isn't connected or the plan has no Search Console. */
+  toIndex?: number;
+  /** AI visibility actions still open. Zero on a plan without AI visibility. */
+  aiActions?: number;
   searchConsoleConnected: boolean;
 }
 
@@ -60,11 +71,21 @@ export function buildAttention(input: AttentionInput): { items: AttentionItem[];
   items.push(...calm.map(alert));
   const fixes = input.fixes.top.slice(0, PER_KIND);
   items.push(...fixes.map((f): AttentionItem => ({ id: `fix:${f.id}`, kind: "fix", title: `${f.title}: ${f.path}`, detail: f.issue, href: "/fixes", action: "Fix" })));
+  // One line per other list with work in it. They keep their place whatever came before.
+  const lists: AttentionItem[] = [];
+  const toIndex = input.toIndex ?? 0;
+  if (toIndex > 0) {
+    lists.push({ id: "indexing", kind: "indexing", title: `${plural(toIndex, "page is", "pages are")} ready for an indexing request`, detail: "Google knows about them and hasn't indexed them. You ask in Search Console, a few a day.", href: "/indexing", action: "Review" });
+  }
+  const aiActions = input.aiActions ?? 0;
+  if (aiActions > 0) {
+    lists.push({ id: "ai", kind: "ai", title: `${plural(aiActions, "AI visibility action is", "AI visibility actions are")} open`, detail: "Things to write or places to be mentioned, for the prompts where AI answers don't name you.", href: "/ai/actions", action: "Review" });
+  }
   if (!input.searchConsoleConnected) {
-    items.push({ id: "setup:gsc", kind: "setup", title: "Search Console isn't connected", detail: "Clicks, impressions and what a fix did all come from it.", href: "/gsc", action: "Connect" });
+    lists.push({ id: "setup:gsc", kind: "setup", title: "Search Console isn't connected", detail: "Clicks, impressions and what a fix did all come from it.", href: "/gsc", action: "Connect" });
   }
 
-  const shown = items.slice(0, ATTENTION_CAP);
+  const shown = [...items.slice(0, Math.max(0, ATTENTION_CAP - lists.length)), ...lists];
   const shownOf = (kind: AttentionKind) => shown.filter((i) => i.kind === kind).length;
   const more: { label: string; href: string }[] = [];
   const moreAlerts = input.alerts.total - shownOf("alert");
