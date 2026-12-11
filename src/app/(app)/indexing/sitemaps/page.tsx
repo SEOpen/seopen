@@ -1,7 +1,9 @@
 import { ApiError } from "@/components/api-error";
 import { DataTable } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { formatDateTime } from "@/lib/format";
 import { currentTimeZone } from "@/lib/workspace/current";
 import { googleApis } from "@/modules/google/apis";
@@ -12,9 +14,11 @@ import { IndexingTabs } from "@/modules/indexing/ui/tabs";
 
 export const metadata = { title: "Sitemaps · Indexing" };
 
+const PAGE = { title: "Sitemaps", description: "The sitemaps submitted in Search Console, and whether Google could read them." };
+
 export default async function SitemapsPage({ searchParams }: PageProps<"/indexing/sitemaps">) {
   const sp = await searchParams;
-  const ctx = await gscPropertyContext(sp, "Sitemaps", <IndexingTabs />);
+  const ctx = await gscPropertyContext(sp, PAGE, <IndexingTabs />);
   if (!ctx.ready) return ctx.view;
   const { project } = ctx;
 
@@ -27,10 +31,13 @@ export default async function SitemapsPage({ searchParams }: PageProps<"/indexin
     error = e;
   }
 
+  const submitHref = `https://search.google.com/search-console/sitemaps?resource_id=${encodeURIComponent(project.gscProperty)}`;
+
   return (
     <>
-      <PageHeader title="Sitemaps" description={`The sitemaps submitted in Search Console, and whether Google could read them. Read live from Google · ${gscSource(project.gscProperty)}`} />
+      <PageHeader {...PAGE} />
       <IndexingTabs />
+      <StatusLine items={[gscSource(project.gscProperty), "Read live from Google each time this page opens"]} />
       {error ? (
         <div className="mb-4">
           <ApiError error={error} />
@@ -39,7 +46,20 @@ export default async function SitemapsPage({ searchParams }: PageProps<"/indexin
         <GscBriefing sentence={sitemapsSentence(maps)} figures={sitemapFigures(maps)} />
       )}
       {/* A failed read says nothing about how many there are, so no count and no empty table. */}
-      {!error && (
+      {!error && maps.length === 0 && (
+        <div className="mt-6">
+          <EmptyState
+            title="No sitemap is submitted in Search Console"
+            description="A submitted sitemap tells Google which pages you want indexed, and this page then shows whether Google could read it. SEOpen reads Search Console without write access, so it is submitted there."
+            action={
+              <a target="_blank" rel="noreferrer" className="text-sm font-medium text-accent underline-offset-3 hover:underline" href={submitHref}>
+                Submit a sitemap in Search Console
+              </a>
+            }
+          />
+        </div>
+      )}
+      {!error && maps.length > 0 && (
         <Section title={`Submitted sitemaps (${maps.length})`} className="mt-6">
           <DataTable
             searchable={maps.length > 10}
@@ -64,13 +84,15 @@ export default async function SitemapsPage({ searchParams }: PageProps<"/indexin
           />
         </Section>
       )}
-      <p className="mt-4 text-sm text-muted">
-        To add a sitemap, submit it in{" "}
-        <a target="_blank" rel="noreferrer" className="text-accent underline-offset-3 hover:underline" href={`https://search.google.com/search-console/sitemaps?resource_id=${encodeURIComponent(project.gscProperty)}`}>
-          Search Console
-        </a>
-        . SEOpen reads Search Console without write access.
-      </p>
+      {(!!error || maps.length > 0) && (
+        <p className="mt-4 text-sm text-muted">
+          To add a sitemap, submit it in{" "}
+          <a target="_blank" rel="noreferrer" className="text-accent underline-offset-3 hover:underline" href={submitHref}>
+            Search Console
+          </a>
+          . SEOpen reads Search Console without write access.
+        </p>
+      )}
     </>
   );
 }

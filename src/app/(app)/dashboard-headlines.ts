@@ -5,6 +5,8 @@ import { changeDelta, countDelta, countDeltaFromZero, joiner } from "@/lib/brief
 import { rules } from "@/plan-policy/rules";
 import { failureAside, failureTone, failureWords, needsLookSentence, staleCaption, withoutTone } from "@/lib/check-failure";
 import { formatNumber } from "@/lib/format";
+import type { ScheduleReading } from "@/lib/activity";
+import { jobRhythmWords, type ScheduledJob } from "@/lib/job-schedule";
 import { zonedJobTime } from "@/lib/schedule";
 import { AI_NOT_ON_FREE } from "@/modules/ai/brief";
 import type { AiDashboardData } from "@/modules/ai/dashboard";
@@ -183,6 +185,46 @@ export function finishLine(results: ModuleResult[], timeZone: string, now?: Date
     backlinks && `Backlinks as of ${chartDay(backlinks.date)}${after("backlinks", free ? "" : ", then weekly")}`,
   ].filter(Boolean);
   return parts.length ? `${parts.join(". ")}.` : null;
+}
+
+/** The sync job of each Analytics source. */
+const ANALYTICS_JOB: Record<NonNullable<Ga4DashboardData["source"]>, ScheduledJob> = { ga4: "google.ga4.sync", posthog: "posthog.sync", plausible: "plausible.sync", umami: "umami.sync" };
+
+/**
+ * What runs on its own for this project, one row each: when it last brought data in and when it runs
+ * next, in the workspace's zone. Only what is set up is listed, and a job the project has switched off,
+ * or the Free plan doesn't run, says so instead of promising a next run. The times come from the one
+ * schedule map (src/lib/job-schedule.ts), which is held to the jobs' own cron lines.
+ */
+export function scheduleRows(results: ModuleResult[], timeZone: string, opts: { free?: boolean; searchConsole?: boolean; now?: Date } = {}): ScheduleReading[] {
+  const { free = false, searchConsole = false, now } = opts;
+  const data = <D,>(id: string) => {
+    const r = results.find((x) => x.module.id === id);
+    return r?.status === "ok" ? (r.data as D) : null;
+  };
+  const google = data<GoogleDashboardData>("google");
+  const ga4 = data<Ga4DashboardData>("ga4");
+  const rank = data<RankDashboardData>("rank");
+  const ai = data<AiDashboardData>("ai");
+  const audit = data<AuditDashboardData>("audit");
+  const backlinks = data<BacklinksDashboardData>("backlinks");
+  const local = data<LocalDashboardData>("local");
+  const fixes = results.find((x) => x.module.id === "fixes")?.status === "ok";
+  const when = (job: ScheduledJob) => jobRhythmWords(job, timeZone, now);
+  const NOT_ON_FREE_PLAN = "Not run on the Free plan";
+  const rows: (ScheduleReading | null | false | undefined)[] = [
+    google && { id: "google", label: "Search Console sync", href: "/gsc", on: true, last: `Data to ${chartDay(google.end)}`, next: when("google.gsc.sync") },
+    ga4 && { id: "ga4", label: "Analytics sync", href: "/analytics", on: true, last: `Data to ${chartDay(ga4.end)}`, next: when(ANALYTICS_JOB[ga4.source ?? "ga4"]) },
+    rank && { id: "rank", label: "Rank check", href: "/rank", on: rank.enabled && !free, last: `Checked ${chartDay(rank.latest.date)}`, next: free ? NOT_ON_FREE_PLAN : rank.enabled ? when("rank.schedule") : "Scheduled checks are off" },
+    ai && { id: "ai", label: "AI visibility run", href: "/ai", on: !free, last: `Answers from ${chartDay(todayIn(ai.timeZone, new Date(ai.lastRunAt)))}`, next: free ? NOT_ON_FREE_PLAN : when("ai.run") },
+    audit?.latest && { id: "audit", label: "Site audit crawl", href: "/audit", on: audit.weekly, last: `Crawled ${chartDay(todayIn(audit.timeZone, new Date(audit.latest.finishedAt)))}`, next: audit.weekly ? when("audit.schedule") : "The weekly re-crawl is off" },
+    local && { id: "local", label: "Local SEO check", href: "/local", on: local.weekly && !free, last: `Checked ${chartDay(todayIn(local.timeZone, new Date(local.latest.at)))}`, next: free ? NOT_ON_FREE_PLAN : local.weekly ? "Weekly, a week after each listing's last check" : "Weekly checks are off" },
+    backlinks && { id: "backlinks", label: "Backlink snapshot", href: "/backlinks", on: !free, last: `As of ${chartDay(backlinks.date)}`, next: free ? NOT_ON_FREE_PLAN : when("backlinks.snapshot") },
+    // These two keep no record of a run, so they say only when they run.
+    searchConsole && { id: "indexing", label: "Indexing check", href: "/indexing", on: true, last: null, next: when("indexing.sync") },
+    fixes && { id: "fixes", label: "Fix check and measure", href: "/fixes", on: true, last: null, next: when("fixes.daily") },
+  ];
+  return rows.filter((r): r is ScheduleReading => !!r);
 }
 
 type Result = ModuleResult | undefined;

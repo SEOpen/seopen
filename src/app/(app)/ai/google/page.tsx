@@ -5,10 +5,12 @@ import { DataTable } from "@/components/ui/data-table";
 import { FigureStrip, FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { checkGate } from "@/lib/billing/check-gate";
-import { showsDollarCosts } from "@/lib/billing/gates";
+import { isFree, showsDollarCosts } from "@/lib/billing/gates";
 import { failureAgain, failureLink, lastTry, pageFailure, type CheckFailure } from "@/lib/check-failure";
 import { formatDate, formatDateTimeZoned, formatNumber, formatShortDate, formatUsd } from "@/lib/format";
+import { jobRhythmWords } from "@/lib/job-schedule";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
@@ -54,12 +56,22 @@ export default async function GoogleAiPage() {
   const aioFailed = !running && aio.failed ? pageFailure(aioFailure(aio.failed, timeZone), gate("ai", project.id)) : null;
   const mentionsFailedCheck = !running && mentionsFailed ? pageFailure(mentionsCheckFailure(mentionsFailed, timeZone), gate("ai", project.id)) : null;
   const showCost = showsDollarCosts(ws);
+  // How far the AI Overview numbers reach, said only while some keywords still wait for their first check.
+  const coverage = aioCoverage(aio.checked, prompts.filter((p) => p.active && p.keyword).length);
 
   return (
     <>
       <PageHeader
         title="Google AI"
-        description={`How often Google's AI Overviews and AI Mode show ${project.name}, and the clicks they send. From Search Console and SEOpen's weekly checks.`}
+        description={`How often Google's AI Overviews and AI Mode show ${project.name}, and the clicks they send.`}
+      />
+      <StatusLine
+        items={[
+          "Search Console and SEOpen's weekly check",
+          aio.lastAt && `AI Overviews checked ${formatDate(aio.lastAt, timeZone)}`,
+          // The weekly check rides the AI visibility run, which Free doesn't get and a project with no prompts has nothing to check.
+          prompts.length > 0 && !isFree(ws) && `Checked ${jobRhythmWords("ai.run", timeZone)}`,
+        ]}
       />
 
       {/* Search Console's own figures: they need no tracked prompts and cost nothing, so every plan sees them. */}
@@ -72,13 +84,14 @@ export default async function GoogleAiPage() {
             {aio.checked ? (
               <>
                 <FigureStrip label="AI Overviews on your prompt keywords">
-                  <FigureView small data={{ id: "present", state: "value", label: "Show an AI Overview", value: `${formatNumber(aio.present)} of ${formatNumber(aio.checked)}`, delta: null, caption: "keywords checked" }} />
+                  <FigureView
+                    small
+                    data={{ id: "present", state: "value", label: "Show an AI Overview", value: `${formatNumber(aio.present)} of ${formatNumber(aio.checked)}`, delta: null, caption: "keywords checked", help: "Of the keywords checked, how many had an AI Overview in Google's results when the weekly check looked. A keyword is the search form of a tracked prompt." }}
+                  />
                   <FigureView small data={{ id: "cited", state: "value", label: "Cite you", value: formatNumber(aio.cited), delta: null, caption: "keywords where it links to you" }} />
                   <FigureView small data={{ id: "named", state: "value", label: "Name you", value: formatNumber(aio.mentioned), delta: null, caption: "keywords where it mentions you" }} />
                 </FigureStrip>
-                <p className="mt-2 text-xs text-muted">
-                  Last checked {formatDate(aio.lastAt, timeZone)}. {aioCoverage(aio.checked, prompts.filter((p) => p.active && p.keyword).length)}
-                </p>
+                {coverage && <p className="mt-2 text-xs text-muted">{coverage}</p>}
               </>
             ) : (
               <p className="text-sm text-secondary">Not checked yet. Each run checks keywords once a week{showCost && " (≈ $0.0012 per keyword)"}.</p>
@@ -87,7 +100,7 @@ export default async function GoogleAiPage() {
 
           <Section
             title="Mentions across AI answers"
-            description={`How often each domain turns up in a database of AI answers, beyond your tracked questions. AI volume is the search volume of the questions that mention it. Refreshed weekly with the run${showCost ? ` (≈ ${formatUsd(LLM_MENTIONS_COST_USD)})` : ""}.${mentions ? ` Fetched ${formatDate(mentions.fetchedAt, timeZone)}.` : ""}`}
+            description={`How often each domain turns up in a database of AI answers, beyond your tracked questions. Refreshed weekly with the run${showCost ? ` (≈ ${formatUsd(LLM_MENTIONS_COST_USD)})` : ""}.${mentions ? ` Fetched ${formatDate(mentions.fetchedAt, timeZone)}.` : ""}`}
           >
             <WeeklyCheckFailed failure={mentionsFailedCheck} from={mentions?.fetchedAt ?? null} timeZone={timeZone} />
             {mentions ? (
@@ -98,7 +111,7 @@ export default async function GoogleAiPage() {
                   { key: "brand", label: "Brand" },
                   { key: "overview", label: "AI Overview", format: "number" },
                   { key: "chatgpt", label: "ChatGPT", format: "number" },
-                  { key: "volume", label: "AI volume", format: "number" },
+                  { key: "volume", label: "AI volume", format: "number", help: "The search volume of the questions whose AI answers mention the domain, on Google AI Overviews and ChatGPT together." },
                 ]}
                 rows={[...new Set(mentions.rows.map((r) => r.domain))].map((domain) => {
                   const g = mentions.rows.find((r) => r.domain === domain && r.platform === "google");

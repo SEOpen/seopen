@@ -110,7 +110,7 @@ export async function loadPlaces(scope: ProjectScope, requested?: string | strin
 }
 
 /** A run stuck posting isn't in flight: the next check closes it, so it mustn't hold the button back. */
-const isInFlight = (r: Pick<RankRun, "status" | "createdAt">) => (r.status === "posting" || r.status === "pending") && !isStalePosting(r);
+export const isInFlight = (r: Pick<RankRun, "status" | "createdAt">) => (r.status === "posting" || r.status === "pending") && !isStalePosting(r);
 
 /** Whether a check is under way for this project, read the way `loadTracker` reads it. */
 export async function hasActiveRun(scope: ProjectScope): Promise<boolean> {

@@ -5,6 +5,7 @@ import { type Ref, useActionState, useEffect, useRef, useState } from "react";
 import { createApiKeyAction, type CreateKeyState } from "@/app/actions/api-keys";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
+import { Toggle } from "@/components/ui/toggle";
 import { rules } from "@/plan-policy/rules";
 import { connectSnippets, exportKeyLine } from "./connect-snippets";
 
@@ -42,7 +43,7 @@ export function NewApiKeyForm({
   return (
     <div className="flex flex-col gap-3">
       {state?.ok && <NewKeyResult ref={made} name={state.name} secret={state.key} endpoint={endpoint} />}
-      <form action={action} className="flex flex-col gap-2">
+      <form action={action} className="flex flex-col gap-3">
         <div className="flex items-end gap-2">
           <Label className="min-w-0 flex-1">
             Name
@@ -52,25 +53,23 @@ export function NewApiKeyForm({
             {pending ? "Making…" : "Make key"}
           </Button>
         </div>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" name="write" className="mt-1" />
-          <span>
-            Can make changes
-            <span className="block text-xs text-muted">
-              {free ? (
-                <>
-                  Create a project, start the weekly site audit, and record fixes. Each change is described to the agent first and made only when it confirms. Nothing can be
-                  deleted.
-                </>
-              ) : (
-                <>
-                  Create projects, add keywords, prompts and Local SEO listings, start checks, and record fixes. Each change is described to the agent first and made only when it
-                  confirms. Nothing can be deleted. {rules.hasPlans ? "Checks count against your plan." : "Checks count against the workspace's monthly DataForSEO cap."} {rules.hasPlans ? `Steps that use ${rules.researchNoun}` : "Research steps"}, such as Local SEO, also need {rules.researchScope}.
-                </>
-              )}
-            </span>
-          </span>
-        </label>
+        <Toggle
+          name="write"
+          label="Can make changes"
+          hint={
+            free ? (
+              <>
+                Create a project, start the weekly site audit, and record fixes. Each change is described to the agent first and made only when it confirms. Nothing can be
+                deleted.
+              </>
+            ) : (
+              <>
+                Create projects, add keywords, prompts and Local SEO listings, start checks, and record fixes. Each change is described to the agent first and made only when it
+                confirms. Nothing can be deleted. {rules.hasPlans ? "Checks count against your plan." : "Checks count against the workspace's monthly DataForSEO cap."} {rules.hasPlans ? `Steps that use ${rules.researchNoun}` : "Research steps"}, such as Local SEO, also need {rules.researchScope}.
+              </>
+            )
+          }
+        />
         {free ? (
           <p className="text-xs text-muted">
             Research credits come with Starter, so a key on Free can&apos;t buy keyword, domain or backlink lookups.{" "}
@@ -81,13 +80,11 @@ export function NewApiKeyForm({
             )}
           </p>
         ) : (
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" name="research" className="mt-1" />
-            <span>
-              {rules.researchScope}
-              <span className="block text-xs text-muted">Run keyword, domain and backlink lookups. Each call has to name the most it may spend, and the agent is told to show you the price and ask first. Without this, a key can still read lookups you&apos;ve already paid for.</span>
-            </span>
-          </label>
+          <Toggle
+            name="research"
+            label={rules.researchScope}
+            hint="Run keyword, domain and backlink lookups. Each call has to name the most it may spend, and the agent is told to show you the price and ask first. Without this, a key can still read lookups you've already paid for."
+          />
         )}
       </form>
       {state && !state.ok && (

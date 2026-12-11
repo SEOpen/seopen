@@ -6,15 +6,17 @@ import { NoProject } from "@/components/require-project";
 import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Briefing } from "@/components/ui/briefing";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Figure } from "@/components/ui/figure";
 import { Input, Label } from "@/components/ui/input";
+import { MetricHelp } from "@/components/ui/metric-help";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { isFree } from "@/lib/billing/gates";
 import { rules } from "@/plan-policy/rules";
 import { spendState } from "@/lib/billing/spend";
@@ -38,30 +40,37 @@ export const metadata = { title: "Page refresh" };
 const LABEL = { covered: "Covered", partly: "Partly covered", missing: "Missing" } as const;
 const TONE = { covered: "good", partly: "neutral", missing: "warn" } as const;
 
+const link = "text-accent underline-offset-3 hover:underline";
+
+/** Where Search Console is connected. Opening /projects/<id> switches the project cookie, so the link is never prefetched. */
+const connectionsHref = (project: Project) => `/projects/${project.id}/settings/connections`;
+
+/** How a search is checked against the page (`coverage.ts`), said once for the figures and the column. */
+const COVERAGE_HELP = "Each search is checked against the page's title, H1 to H3 and body text. Covered means every word is on the page, partly covered at least half, missing fewer. Stop words are ignored and word endings folded.";
+
 export default async function RefreshPage({ searchParams }: PageProps<"/content/refresh">) {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
   const sp = await searchParams;
   const url = typeof sp.url === "string" ? sp.url.trim() : "";
   if (!url || !onProjectDomain(url, project.domain)) return <Picker project={project} wrong={url || null} />;
-  const back = <BackLink href="/content/refresh">Page refresh</BackLink>;
+  // The breadcrumb's last crumb is this same address without a page, and isn't a link, so this is the way back to the picker.
+  const back = <BackLink href="/content/refresh">Pick another page</BackLink>;
   const run = await wantsRun(sp.run);
   const { q: typed } = keywordQuery(param(sp.q));
   return (
     <>
       {back}
       <PageHeader
-        title="Page refresh"
-        description={
+        title={urlPath(url)}
+        description="Which of this page's searches it doesn't answer, the questions people ask, and a checklist of what to add."
+        actions={
           <>
-            <span className="data [overflow-wrap:anywhere]">{urlPath(url)}</span>
-            {" · "}
-            <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent underline-offset-3 hover:underline">
+            <a href={url} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1 text-sm ${link}`}>
               Open page
               <ExternalLink aria-hidden className="size-3" strokeWidth={1.5} />
             </a>
-            {" · "}
-            <Link href={`/gsc/page?url=${encodeURIComponent(url)}`} className="text-accent underline-offset-3 hover:underline">
+            <Link href={`/gsc/page?url=${encodeURIComponent(url)}`} className={`text-sm ${link}`}>
               Its Search Console
             </Link>
           </>
@@ -91,7 +100,7 @@ async function Picker({ project, wrong }: { project: Project; wrong: string | nu
   const pages = await topPages(project);
   return (
     <>
-      <PageHeader title="Page refresh" description={`Pick a page on ${project.domain} to see which of its searches the page doesn't answer, the questions people ask, and a checklist of what to add.`} />
+      <PageHeader title="Page refresh" description={`What to add to a page on ${project.domain} that people already find: the searches it doesn't answer, the questions they ask, and a checklist.`} />
       {wrong && (
         <div className="mb-4">
           <Callout tone="warn" title={`That page isn't on ${project.domain}`}>
@@ -124,9 +133,9 @@ async function Picker({ project, wrong }: { project: Project; wrong: string | nu
             title="No Search Console pages yet"
             description="Once Search Console is connected and has synced, your pages are listed here. Until then, type a page's address above."
             action={
-              <Link href="/gsc" className="text-accent underline-offset-3 hover:underline">
+              <ButtonLink href={connectionsHref(project)} prefetch={false} variant="secondary">
                 Connect Search Console
-              </Link>
+              </ButtonLink>
             }
           />
         )}
@@ -145,8 +154,9 @@ async function Panel({ project, url, run, typed }: { project: Project; url: stri
 
   return (
     <>
+      <StatusLine items={[r.span ?? (r.range ? "Search Console" : "No Search Console data"), read && `Checked against ${read}`]} />
       <Briefing sentence={refreshSentence(r)}>
-        <Figure label="Searches" value={formatNumber(r.searches.length)} caption={r.span ?? "No Search Console data"} />
+        <Figure label="Searches" value={formatNumber(r.searches.length)} caption="this page showed for" help={COVERAGE_HELP} />
         <Figure label="Missing" value={formatNumber(r.counts.missing)} caption="Under half their words on the page" />
         <Figure label="Partly covered" value={formatNumber(r.counts.partly)} caption="Half their words or more" />
         <Figure label="Covered" value={formatNumber(r.counts.covered)} caption="Every word on the page" />
@@ -163,35 +173,56 @@ async function Panel({ project, url, run, typed }: { project: Project; url: stri
       <Section
         title="Searches this page doesn't cover"
         className="mt-6"
-        description={
-          read
-            ? `Searches this page showed for, ${r.span ?? `the last ${REFRESH_DAYS} days`}, checked against the title, H1 to H3 and body text of ${read}. Stop words are ignored and word endings folded. Covered means every word is on the page, partly covered at least half. Where another page leads for a search, with more impressions at the same or a better position, it's that page's to cover, so it isn't on the checklist. ${WEIGHT_NOTE}`
-            : "There's no copy of the page to check the searches against."
-        }
+        description={read ? `Every search this page showed for in ${r.range ? `the last ${REFRESH_DAYS} days` : "Search Console"}, with the words of it the page doesn't have.` : "There's no copy of the page to check the searches against."}
       >
         {r.searches.length ? (
           <DataTable
             filename={`${project.domain}-refresh-searches`}
             columns={[
               { key: "query", label: "Search", format: "link", href: "/gsc/query?q={query}" },
-              { key: "coverage", label: "On the page", format: "text" },
+              { key: "coverage", label: "On the page", format: "text", help: COVERAGE_HELP },
               { key: "absentWords", label: "Words not on the page", format: "text" },
-              { key: "owner", label: "Another page leads", format: "text" },
+              { key: "owner", label: "Another page leads", format: "text", help: "Another page of yours has more impressions for this search at the same or a better position. The search is that page's to cover, so it stays off the checklist." },
               { key: "impressions", label: "Impressions", format: "number" },
               { key: "position", label: "Position", format: "position" },
-              { key: "score", label: "Weighted impressions", format: "number" },
-              { key: "source", label: "Source", format: "text" },
-              { key: "dates", label: "Dates", format: "text" },
+              { key: "score", label: "Weighted impressions", format: "number", help: WEIGHT_NOTE },
             ]}
-            rows={r.searches.map((s) => ({ query: s.query, coverage: LABEL[s.label], absentWords: s.absent.join(", ") || "–", owner: s.ownedBy ? `${urlPath(s.ownedBy.page)}: ${formatNumber(s.ownedBy.impressions)} impressions at ${s.ownedBy.position}` : "–", impressions: s.impressions, position: s.position, score: s.score, source: "Search Console", dates: r.span?.replace(/^Search Console, /, "") ?? "" }))}
+            // Source and dates were the same in every row, so they are on the status line above the figures.
+            rows={r.searches.map((s) => ({ query: s.query, coverage: LABEL[s.label], absentWords: s.absent.join(", ") || "–", owner: s.ownedBy ? `${urlPath(s.ownedBy.page)}: ${formatNumber(s.ownedBy.impressions)} impressions at ${s.ownedBy.position}` : "–", impressions: s.impressions, position: s.position, score: s.score }))}
           />
         ) : (
-          <p className="text-sm text-muted">{r.range ? `No searches with impressions for this page in the last ${REFRESH_DAYS} days.` : "Connect Search Console in Settings to see the searches this page shows for."}</p>
+          <>
+            {r.range ? (
+              <p className="text-sm text-muted">No searches with impressions for this page in the last {REFRESH_DAYS} days.</p>
+            ) : (
+              <EmptyState
+                level={3}
+                title="Search Console isn't connected"
+                description="The searches this page shows for come from Search Console. Connect it in the project's settings and they are listed here after the next sync."
+                action={
+                  <ButtonLink href={connectionsHref(project)} prefetch={false}>
+                    Connect Search Console
+                  </ButtonLink>
+                }
+              />
+            )}
+          </>
         )}
         {missingOrPartly.length === 0 && r.searches.length > 0 && <p className="mt-3 text-sm text-secondary">Every search this page showed for is on it.</p>}
       </Section>
 
-      <Section title="Questions to answer" description="People also ask, from Google's live results, for the page's main search when you track it, else the best of its searches that you do track. When you track none, you can type one. The main search has the most impressions and doesn't name the site, preferring one the title or H1 is written for.">
+      <Section
+        title="Questions to answer"
+        description={
+          <span className="inline-flex flex-wrap items-center gap-x-1.5">
+            People also ask, from Google&apos;s live results for one of the page&apos;s searches.
+            <MetricHelp label="which search is looked up">
+              The page&apos;s main search when you track it, else the best of its searches that you do track. When you track none, you can type one. The main search has the most impressions and doesn&apos;t name the site,
+              preferring one the title or H1 is written for.
+            </MetricHelp>
+          </span>
+        }
+      >
         <Questions q={r.questions} url={url} typed={typed} timeZone={timeZone} free={free} refused={refusal?.message ?? null} />
       </Section>
 
@@ -213,7 +244,7 @@ async function Panel({ project, url, run, typed }: { project: Project; url: stri
         )}
       </Section>
 
-      <Section title="Checklist" description={`What the sections above add up to, each with the data behind it: the top searches and questions, and basics worth a look. Searches with fewer than ${CHECKLIST_MIN_IMPRESSIONS} impressions stay off it. Suggestions only: what to cover, never the words to write.`}>
+      <Section title="Checklist" description={`What the sections above add up to, each with the data behind it. Searches with fewer than ${CHECKLIST_MIN_IMPRESSIONS} impressions stay off it. Suggestions only: what to cover, never the words to write.`}>
         {r.checklist.length ? (
           <ol className="flex list-decimal flex-col gap-3 pl-5">
             {r.checklist.map((c) => (

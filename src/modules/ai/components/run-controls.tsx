@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { UpgradeNow } from "@/components/plan-upgrade";
 import { Callout } from "@/components/ui/callout";
 import { HeaderMessage } from "@/components/ui/header-message";
@@ -72,15 +71,4 @@ export function RunButton({
       )}
     </>
   );
-}
-
-/** Refreshes the page every few seconds while a run is in progress. */
-export function AutoRefresh({ active, everyMs = 5000 }: { active: boolean; everyMs?: number }) {
-  const router = useRouter();
-  useEffect(() => {
-    if (!active) return;
-    const t = setInterval(() => router.refresh(), everyMs);
-    return () => clearInterval(t);
-  }, [active, everyMs, router]);
-  return null;
 }

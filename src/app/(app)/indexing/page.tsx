@@ -1,11 +1,12 @@
 import { NoProject } from "@/components/require-project";
-import { ActionForm } from "@/components/ui/action-form";
-import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { DataTable } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
-import { formatDateTime, formatDateTimeZoned } from "@/lib/format";
+import { StatusLine } from "@/components/ui/status-line";
+import { formatDateTime, formatDateTimeZoned, formatNumber } from "@/lib/format";
+import { jobRhythmWords } from "@/lib/job-schedule";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone } from "@/lib/workspace/current";
@@ -14,20 +15,26 @@ import { GscBriefing, gscPropertyContext } from "@/modules/google/ui/context";
 import { checkIndexingNow } from "@/modules/indexing/actions";
 import { indexingFigures, indexingSentence } from "@/modules/indexing/brief";
 import { indexingView, linkHints } from "@/modules/indexing/data";
+import { CheckIndexingNow } from "@/modules/indexing/ui/check-now";
 import { RequestedList, RequestQueue } from "@/modules/indexing/ui/request-queue";
 import { IndexingTabs } from "@/modules/indexing/ui/tabs";
 
 export const metadata = { title: "Indexing" };
+
+const PAGE = { title: "Indexing", description: "Which pages in your sitemap Google hasn't indexed, and which are worth asking it to index." };
 
 export default async function IndexingPage({ searchParams }: PageProps<"/indexing">) {
   const sp = await searchParams;
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
   // IndexNow needs no Google account, so its tab stays above the connect panel.
-  const [ctx, view, timeZone] = await Promise.all([gscPropertyContext(sp, "Indexing", <IndexingTabs />), indexingView(projectScope(project)), currentTimeZone()]);
+  const [ctx, view, timeZone] = await Promise.all([gscPropertyContext(sp, PAGE, <IndexingTabs />), indexingView(projectScope(project)), currentTimeZone()]);
   if (!ctx.ready) return ctx.view;
 
   const s = view.settings;
+  // "Every 4 hours", from the one schedule map the worker's cron line is held to.
+  const every = jobRhythmWords("indexing.sync", timeZone).toLowerCase();
+  const nothingNotIndexed = view.counts.inspected > 0 && view.toRequest.length === 0 && view.requested.length === 0 && view.others.length === 0;
   const hints = await linkHints(projectScope(project), view.toRequest.map((p) => p.url));
   const rows = (list: typeof view.notIndexed) =>
     list.map((p) => ({
@@ -42,18 +49,15 @@ export default async function IndexingPage({ searchParams }: PageProps<"/indexin
 
   return (
     <>
-      <PageHeader
-        title="Indexing"
-        description={`Which pages in your sitemap Google hasn't indexed, and which are worth asking it to. Checked with URL Inspection a few hundred a day · ${gscSource(ctx.project.gscProperty)}`}
-        actions={
-          <ActionForm action={checkIndexingNow.bind(null, project.id)} align="end">
-            <Button type="submit" variant="secondary" size="sm">
-              Check now
-            </Button>
-          </ActionForm>
-        }
-      />
+      <PageHeader {...PAGE} actions={<CheckIndexingNow action={checkIndexingNow.bind(null, project.id)} every={every} />} />
       <IndexingTabs />
+      <StatusLine
+        items={[
+          gscSource(ctx.project.gscProperty),
+          s?.sitemapReadAt && `Sitemap ${s.sitemapUrl} read ${formatDateTimeZoned(s.sitemapReadAt, timeZone)}${s.sitemapPages && s.sitemapPages > view.counts.pages ? `, the first ${formatNumber(view.counts.pages)} of ${formatNumber(s.sitemapPages)} pages kept` : ""}`,
+          `Checked ${every} with URL Inspection, a few hundred pages a day`,
+        ]}
+      />
       <GscBriefing sentence={indexingSentence(view)} figures={indexingFigures(view)} />
 
       <div className="mt-6 flex flex-col gap-3">
@@ -63,15 +67,22 @@ export default async function IndexingPage({ searchParams }: PageProps<"/indexin
           </Callout>
         )}
         {s?.inspectError && <Callout tone="warn" title="Inspections paused">{s.inspectError}</Callout>}
-        {s?.sitemapReadAt && (
-          <p className="text-xs text-muted [overflow-wrap:anywhere]">
-            Sitemap {s.sitemapUrl} read {formatDateTimeZoned(s.sitemapReadAt, timeZone)}
-            {s.sitemapPages && s.sitemapPages > view.counts.pages ? `, the first ${view.counts.pages.toLocaleString("en-US")} of ${s.sitemapPages.toLocaleString("en-US")} pages kept` : ""}.
-          </p>
+        {/* Before the first answers there is no list to show, so the page says what will be here and the one way to hurry it. */}
+        {view.counts.pages === 0 && !s?.sitemapError && (
+          <EmptyState title="No sitemap pages checked yet" description={`This page lists the sitemap's pages Google hasn't indexed, with the ones worth a Request Indexing first. The first check reads the sitemap, then asks Google about each page. It runs ${every}, or press Check now above.`} />
+        )}
+        {view.counts.pages > 0 && view.counts.inspected === 0 && (
+          <EmptyState title="Waiting for Google's first answers" description={`The sitemap's ${formatNumber(view.counts.pages)} pages are found. Google is asked about a few hundred a day, and the pages it hasn't indexed are listed here as its answers arrive.`} />
+        )}
+        {nothingNotIndexed && (
+          <EmptyState
+            title="Nothing is waiting on you"
+            description={view.counts.unchecked ? `Every page Google has answered about so far is indexed. ${formatNumber(view.counts.unchecked)} still to check.` : "Google has indexed every page in the sitemap."}
+          />
         )}
       </div>
 
-      {view.counts.inspected > 0 && (
+      {view.counts.inspected > 0 && !nothingNotIndexed && (
         <>
           <RequestQueue projectId={project.id} pages={view.toRequest} hints={hints} requestedToday={view.requestedToday} timeZone={timeZone} />
           <RequestedList projectId={project.id} pages={view.requested} timeZone={timeZone} />

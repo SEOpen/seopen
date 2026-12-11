@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APPLY_LABEL, FIX_TABS, fixesFigures, fixesSentence } from "./brief";
+import { APPLY_LABEL, FIX_TABS, STATUS_WORD, fixesFigures, fixesSentence, tabFigures, tabSentence } from "./brief";
 
 const counts = (over: Partial<Record<"open" | "applied" | "live" | "measured" | "resolved" | "dismissed", number>> = {}) => ({ open: 0, applied: 0, live: 0, measured: 0, resolved: 0, dismissed: 0, ...over });
 
@@ -39,7 +39,27 @@ describe("the Fixes page's states", () => {
       expect(f.value).toBe(String(tab!.statuses.reduce((n, s) => n + c[s], 0)));
     }
     expect(figures.map((f) => f.label)).toEqual(["To fix", "Being checked", "Done"]);
-    expect(figures[2]).toMatchObject({ value: "8", href: "/fixes?status=done" });
+    expect(figures[2]).toMatchObject({ value: "8", href: "/fixes/done" });
+  });
+
+  it("gives every tab its own page, and no query to carry", () => {
+    expect(FIX_TABS.map((t) => t.href)).toEqual(["/fixes", "/fixes/checking", "/fixes/done", "/fixes/dismissed"]);
+  });
+
+  it("names a tab's figures with the words its rows' chips use", () => {
+    const c = counts({ applied: 1, live: 2, measured: 3, resolved: 5 });
+    expect(tabFigures("checking", c).map((f) => [f.label, f.value])).toEqual([[STATUS_WORD.applied.label, "1"], [STATUS_WORD.live.label, "2"]]);
+    expect(tabFigures("done", c).map((f) => [f.label, f.value])).toEqual([["Measured", "3"], ["Went away", "5"]]);
+  });
+
+  it("opens each tab with a plain count, and Done with the newest result", () => {
+    expect(tabSentence("checking", counts({ applied: 1, live: 2 }), null)).toBe("1 change is waiting to show on the live page, and 2 are live and being measured.");
+    expect(tabSentence("checking", counts({ live: 1 }), null)).toBe("1 change is live and being measured.");
+    expect(tabSentence("checking", counts(), null)).toBe("No change is being checked right now.");
+    expect(tabSentence("done", counts({ measured: 2 }), "Fixed 2 titles on Nov 18.")).toBe("Fixed 2 titles on Nov 18.");
+    expect(tabSentence("done", counts({ measured: 2, resolved: 1 }), null)).toBe("2 measured at 28 days, and 1 no longer found by a later crawl or sync.");
+    expect(tabSentence("done", counts(), null)).toBe("No fix is finished yet.");
+    expect(tabSentence("dismissed", counts({ dismissed: 1 }), null)).toBe("1 fix is dismissed.");
   });
 
   it("doesn't call marking a change done, since it moves the fix to Being checked", () => {

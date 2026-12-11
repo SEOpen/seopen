@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Callout } from "@/components/ui/callout";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
+import { Toggle } from "@/components/ui/toggle";
 import { authClient } from "@/lib/auth/client";
 
 type State = { error: string } | { done: "browsers" | "everything" } | null;
@@ -29,16 +30,12 @@ export function SignOutElsewhereForm() {
         </Callout>
       )}
       {state && "error" in state && <Callout tone="bad" role="alert" title={state.error} />}
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" name="agents" defaultChecked className="mt-1" />
-        <span>
-          Also cut off API keys and connected apps
-          <span className="block text-xs text-muted">
-            Revokes the API keys you made and disconnects your connected apps, in every workspace. Leave it ticked if someone else may have been in your account: they could
-            have made one.
-          </span>
-        </span>
-      </label>
+      <Toggle
+        name="agents"
+        defaultChecked
+        label="Also cut off API keys and connected apps"
+        hint="Revokes the API keys you made and disconnects your connected apps, in every workspace. Leave it on if someone else may have been in your account: they could have made one."
+      />
       <ConfirmSubmit question="Sign out every other browser?" confirmLabel="Sign out" variant="danger" size="md" pending={pending}>
         {pending ? "Signing out…" : "Sign out everywhere else"}
       </ConfirmSubmit>

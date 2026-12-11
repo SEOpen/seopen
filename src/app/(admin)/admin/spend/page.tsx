@@ -73,7 +73,7 @@ export default async function AdminSpendPage() {
     <>
       <PageHeader
         title="Spend"
-        description="DataForSEO spend, read live from the ledger: the owner workspace's calls this month, the background jobs and the caps."
+        description="What the owner workspace has spent at DataForSEO this month, the background jobs behind it and the caps that stop paid calls."
         actions={
           <a href="#caps" className="rounded-sm text-sm text-muted underline-offset-4 hover:text-fg hover:underline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent">
             Caps

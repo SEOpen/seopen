@@ -36,7 +36,7 @@ const { db } = await import("@/db");
 const s = await import("@/db/schema");
 const { stopUsingGoogle } = await import("./actions");
 const { saveAccount } = await import("./auth");
-const { ConnectionPanel, getConnection, SyncStatus } = await import("./ui/status");
+const { ConnectionPanel, getConnection, GoogleReturnNotice, SyncStatus } = await import("./ui/status");
 const { setPosthogProject } = await import("@/modules/posthog/actions");
 
 async function seed(set: { gscProperty?: string; ga4Property?: string; posthogProject?: string }) {
@@ -133,8 +133,21 @@ describe.skipIf(!ready)("the Sync rows", () => {
 describe.skipIf(!ready)("the Google panel", () => {
   it("names both sources when it connects and when it disconnects", async () => {
     const { ws } = await seed(both);
-    expect(renderToStaticMarkup(await ConnectionPanel({ connection: await getConnection(), sp: {} }))).toContain("Connect Search Console and Analytics");
+    expect(renderToStaticMarkup(await ConnectionPanel({ connection: await getConnection() }))).toContain("Connect Search Console and Analytics");
     await saveAccount(ws.id, { email: "pat@example.com", googleSub: randomUUID(), refreshToken: "token", scopes: [] });
-    expect(renderToStaticMarkup(await ConnectionPanel({ connection: await getConnection(), sp: {} }))).toContain("Disconnect both");
+    expect(renderToStaticMarkup(await ConnectionPanel({ connection: await getConnection() }))).toContain("Disconnect both");
+  });
+
+  it("says how a connect came back, above the page, with the way to Settings > Connections", async () => {
+    const { ws, project } = await seed(both);
+    const notice = async (sp: Record<string, string>) => renderToStaticMarkup(GoogleReturnNotice({ connection: await getConnection(), sp, projectId: project.id }) ?? "");
+    expect(await notice({})).toBe("");
+    const failed = await notice({ google_error: "access_denied" });
+    expect(failed).toContain("Google connection failed");
+    expect(failed).toContain(`href="/projects/${project.id}/settings/connections#google"`);
+    // Connected is only said once the account is really there.
+    expect(await notice({ connected: "1" })).toBe("");
+    await saveAccount(ws.id, { email: "pat@example.com", googleSub: randomUUID(), refreshToken: "token", scopes: [] });
+    expect(await notice({ connected: "1" })).toContain("Pick a property for each project");
   });
 });

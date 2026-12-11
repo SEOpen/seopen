@@ -55,8 +55,11 @@ describe("position", () => {
 
 describe("volume", () => {
   it("says which place its search volumes are for", () => {
-    const html = renderToStaticMarkup(<RankingsTable rows={[row]} projectId={1} volumePlace="Salem, New Hampshire" />);
-    expect(html).toContain('title="Searches a month in Salem, New Hampshire"');
+    // The place is behind the column's help button, which a closed note leaves out of the markup.
+    expect(renderToStaticMarkup(<RankingsTable rows={[row]} projectId={1} volumePlace="Salem, New Hampshire" />)).toContain("What Volume means");
+    expect(renderToStaticMarkup(<RankingsTable rows={[row]} projectId={1} />)).not.toContain("What Volume means");
+    // The marketing mockup is a picture of the table, with no help buttons.
+    expect(renderToStaticMarkup(<RankingsTable rows={[row]} projectId={1} volumePlace="Salem, New Hampshire" mock />)).not.toContain("means");
   });
 });
 

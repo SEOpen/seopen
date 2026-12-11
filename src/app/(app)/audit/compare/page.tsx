@@ -9,14 +9,16 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { Label, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { changeDelta, countOf } from "@/lib/brief";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 import { currentTimeZone } from "@/lib/workspace/current";
-import { compareFigures, compareOverall, compareSentence } from "@/modules/audit/brief";
+import { compareFigures, compareOverall, compareSentence, crawlLabels } from "@/modules/audit/brief";
 import { AuditTabs, SeverityBadge, first, qs } from "@/modules/audit/components/bits";
+import { CrawlRun } from "@/modules/audit/components/crawl-run";
 import { diffCrawls } from "@/modules/audit/diff";
 import { doneCrawls, issueRows, type CrawlRow } from "@/modules/audit/queries";
 import { ISSUES, SEVERITIES, SEVERITY_LABEL } from "@/modules/audit/taxonomy";
@@ -27,17 +29,20 @@ export default async function ComparePage({ searchParams }: PageProps<"/audit/co
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
   const sp = await searchParams;
-  const [crawls, timeZone] = await Promise.all([doneCrawls(projectScope(project), 100), currentTimeZone()]);
+  const scope = projectScope(project);
+  const description = `Two crawls of ${project.domain} side by side: which issues are new, which are gone, and how each check moved.`;
+  const [crawls, timeZone] = await Promise.all([doneCrawls(scope, 100), currentTimeZone()]);
 
   if (crawls.length < 2) {
     return (
       <>
-        <PageHeader title="Site audit" description={`Compare two crawls of ${project.domain}.`} />
+        <PageHeader title="Compare crawls" description={description} />
         <AuditTabs />
+        <CrawlRun scope={scope} />
         <EmptyState
           title="Needs two finished crawls"
           description={`You have ${crawls.length ? "one" : "none"} so far. Run another crawl, or turn on the weekly re-crawl, and the comparison shows up here.`}
-          action={<ButtonLink href="/audit#new-crawl">Start a crawl</ButtonLink>}
+          action={<ButtonLink href="/audit/crawls">Start a crawl</ButtonLink>}
         />
       </>
     );
@@ -55,11 +60,15 @@ export default async function ComparePage({ searchParams }: PageProps<"/audit/co
   const selectedUrls = selected ? (show === "fixed" ? selected.fixed : selected.added) : [];
 
   const general = compareOverall(a, b, diff.totals);
+  // The columns are named for the crawls they hold, so no key is needed to read them.
+  const names = crawlLabels(a, b, timeZone);
 
   return (
     <>
-      <PageHeader title="Site audit" description={`Two crawls of ${project.domain}, side by side.`} />
+      <PageHeader title="Compare crawls" description={description} />
       <AuditTabs />
+      <StatusLine items={[`Earlier: ${formatDateTime(a.finishedAt, timeZone)}, ${formatNumber(a.pagesCrawled)} pages`, `Later: ${formatDateTime(b.finishedAt, timeZone)}, ${formatNumber(b.pagesCrawled)} pages`]} />
+      <CrawlRun scope={scope} />
       <Briefing sentence={compareSentence(a, b, diff.totals, timeZone)}>
         {compareFigures(a, b, diff.totals, timeZone).map((f) => (
           <FigureView key={f.id} data={f} />
@@ -68,13 +77,13 @@ export default async function ComparePage({ searchParams }: PageProps<"/audit/co
 
       <FilterBar action="/audit/compare" className="mt-6 mb-0">
         <Label>
-          Earlier crawl (A)
+          Earlier crawl
           <Select name="a" defaultValue={a.id}>
             <CrawlOptions crawls={crawls} timeZone={timeZone} />
           </Select>
         </Label>
         <Label>
-          Later crawl (B)
+          Later crawl
           <Select name="b" defaultValue={b.id}>
             <CrawlOptions crawls={crawls} timeZone={timeZone} />
           </Select>
@@ -93,8 +102,8 @@ export default async function ComparePage({ searchParams }: PageProps<"/audit/co
                     <thead className="table-head">
                       <tr>
                         <th className="h-9 px-3 text-left font-medium">Check</th>
-                        <th className="h-9 px-3 text-right font-medium">A</th>
-                        <th className="h-9 px-3 text-right font-medium">B</th>
+                        <th className="h-9 px-3 text-right font-medium whitespace-nowrap">{names.earlier}</th>
+                        <th className="h-9 px-3 text-right font-medium whitespace-nowrap">{names.later}</th>
                         <th className="h-9 px-3 text-right font-medium">New</th>
                         <th className="h-9 px-3 text-right font-medium">Fixed</th>
                       </tr>
@@ -167,7 +176,7 @@ export default async function ComparePage({ searchParams }: PageProps<"/audit/co
         </div>
 
         <div>
-          <Section title="Overall" description="A is the earlier crawl, B the later one.">
+          <Section title="Overall">
             <div className="panel overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="table-head">
@@ -175,8 +184,8 @@ export default async function ComparePage({ searchParams }: PageProps<"/audit/co
                     <th className="h-9 px-3 text-left font-medium">
                       <span className="sr-only">Measure</span>
                     </th>
-                    <th className="h-9 px-2 text-right font-medium">A</th>
-                    <th className="h-9 px-2 text-right font-medium">B</th>
+                    <th className="h-9 px-2 text-right font-medium whitespace-nowrap">{names.earlier}</th>
+                    <th className="h-9 px-2 text-right font-medium whitespace-nowrap">{names.later}</th>
                     <th className="h-9 px-3 text-right font-medium">Change</th>
                   </tr>
                 </thead>

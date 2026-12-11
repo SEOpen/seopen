@@ -1,6 +1,7 @@
 import { ActionForm } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Section } from "@/components/ui/section";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { checkIndexNowKey, setIndexNow } from "../actions";
@@ -20,12 +21,12 @@ export function IndexNowPanel({ projectId, domain, view, timeZone }: { projectId
 
   return (
     <Section
-      title="IndexNow: Bing and other search engines"
-      description="IndexNow tells Bing, Yandex, Seznam and Naver when a page is new or changed, so they crawl it within hours. Google doesn't use it. It's free."
+      title="Set up IndexNow"
+      description="It reaches Bing, Yandex, Seznam and Naver. Google doesn't use it. It's free."
       actions={<Badge tone={enabled && verified ? "good" : verified ? "neutral" : "warn"}>{enabled && verified ? "On" : enabled ? "Waiting for the key file" : "Off"}</Badge>}
     >
       {!key ? (
-        <p className="text-sm text-secondary">The key appears after the first check of this project, within a few hours. Press Check now above to make it sooner.</p>
+        <EmptyState level={3} title="The key isn't made yet" description="IndexNow needs a key file on your site, and the key is made by the first check of this project, within a few hours. Press Check now above to make it now." />
       ) : (
         <div className="flex flex-col gap-4 text-sm">
           <ol className="flex list-decimal flex-col gap-3 pl-5">
@@ -44,6 +45,7 @@ export function IndexNowPanel({ projectId, domain, view, timeZone }: { projectId
 
           <div className="flex flex-wrap items-start gap-3">
             <ActionForm action={setIndexNow.bind(null, projectId, !enabled)}>
+              {/* The action takes the next value bound to it, not a form field, so this stays a button: a Toggle would post a field the action doesn't read. */}
               <Button type="submit" variant={enabled ? "secondary" : "primary"} size="sm">
                 {enabled ? "Turn IndexNow off" : "Turn IndexNow on"}
               </Button>

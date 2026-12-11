@@ -156,7 +156,7 @@ export default async function AdminHealthPage() {
 
   return (
     <>
-      <PageHeader title="Health" description="What needs a look across every workspace, read live. Each row links to its workspace." />
+      <PageHeader title="Health" description="What needs a look across every workspace, each problem linked to the workspace it is in." />
       {h.worker.map((w) => (
         <Callout key={w.problem} tone="bad" role="alert" title={w.problem === "Watch not running" ? "The worker watch isn't running" : "The worker is down"}>
           {w.detail}

@@ -158,7 +158,7 @@ export default async function AdminWorkspacePage({ params }: PageProps<"/admin/w
     ["PostHog", posthog ? `${posthog.region.toUpperCase()} Cloud · ${posthog.status}${posthog.lastError ? ` · ${posthog.lastError}` : ""}` : "Not connected"],
     ["Plausible", plausible ? `Cloud · ${plausible.status}${plausible.lastError ? ` · ${plausible.lastError}` : ""}` : "Not connected"],
     ["Umami", umami ? `${umami.baseUrl ? `Self-hosted · ${umami.baseUrl}` : "Cloud"} · ${umami.status}${umami.lastError ? ` · ${umami.lastError}` : ""}` : "Not connected"],
-    ["AI agent keys", keys?.n ? `${keys.n} active` : "None"],
+    ["API keys", keys?.n ? `${keys.n} active` : "None"],
   ];
   // The shared AI assistants list (src/lib/ai-referrers.ts) reads the stored referrer and source, so nothing new is stored.
   const firstAi = owner ? aiAssistantForVisit(owner) : null;
@@ -182,7 +182,7 @@ export default async function AdminWorkspacePage({ params }: PageProps<"/admin/w
       <BackLink href="/admin/workspaces">All workspaces</BackLink>
       <PageHeader
         title={ws.name}
-        description={`Workspace #${ws.id}, read live. Everything it holds and anything that needs a look.`}
+        description={`Everything workspace #${ws.id} holds, what it has spent this month and anything in it that needs a look.`}
         actions={
           ws.id !== OWNER_WORKSPACE_ID && (
             <form action={setWorkspaceSuspended}>

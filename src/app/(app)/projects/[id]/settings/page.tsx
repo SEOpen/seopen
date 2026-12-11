@@ -10,39 +10,31 @@ import { Callout } from "@/components/ui/callout";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { PageHeader } from "@/components/ui/page-header";
+import { StatusLine } from "@/components/ui/status-line";
 import { trackedPlaceName } from "@/lib/dataforseo/locations";
 import { getProject, listCompetitors } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
 import { rules } from "@/plan-policy/rules";
-import { currentTimeZone } from "@/lib/workspace/current";
 import { setIncludeBranded } from "@/modules/ai/actions";
-import { analyticsFailures, searchConsoleFailures } from "@/modules/google/failure";
-import { propertyName } from "@/modules/google/matching";
-import { readFailures } from "../../../dashboard-load";
-import { Integration } from "./integration";
+import { SettingsTabs } from "./tabs";
 
 export const metadata = { title: "Project settings" };
 
-/** A project's details, competitors and integrations. Its Overview is /projects/[id]. */
+/** A project's own details, and archiving or deleting it. What it is connected to is the Connections tab; its Overview is /projects/[id]. */
 export default async function ProjectSettingsPage({ params }: PageProps<"/projects/[id]/settings">) {
   const id = Number((await params).id);
   const project = Number.isInteger(id) ? await getProject(id) : null;
   if (!project) notFound();
-  const timeZone = await currentTimeZone();
-  const [comps, searchFailure, analyticsFailure] = await Promise.all([
-    listCompetitors(projectScope(project)),
-    // This page holds Archive and Delete, so a failed read of these can't be what takes it down.
-    readFailures("Search Console", () => searchConsoleFailures([project], timeZone)),
-    readFailures("Analytics", () => analyticsFailures([project], timeZone)),
-  ]);
+  const comps = await listCompetitors(projectScope(project));
   const site = project.name === project.domain ? project.domain : `${project.name} · ${project.domain}`;
-  const analytics = project.umamiSite ? `Umami website ${project.umamiSite}` : project.plausibleSite ? `Plausible site ${project.plausibleSite}` : project.posthogProject ? `PostHog project ${project.posthogProject}` : project.ga4Property ? propertyName(project.ga4Property) : null;
 
   return (
     <>
-      {/* An archived project has no Overview to go back to, only its place in the archived list. */}
-      {project.archived ? <BackLink href="/#archived">Archived projects</BackLink> : <BackLink href={`/projects/${project.id}`}>{project.name} overview</BackLink>}
-      <PageHeader title="Project settings" description={`${site}. Rankings are searched from ${trackedPlaceName(project)}.`} />
+      {/* The trail above the title is empty for an archived project, which has no Overview: its way back is its place in the archived list. */}
+      {project.archived && <BackLink href="/#archived">Archived projects</BackLink>}
+      <PageHeader title="Project settings" description="This project's name, website and where its rankings are searched from, and where it is archived or deleted." />
+      <SettingsTabs projectId={id} />
+      <StatusLine items={[site, `Rankings are searched from ${trackedPlaceName(project)}`]} />
       {project.archived && (
         <div className="mb-6 max-w-2xl">
           <Callout title="This project is archived">
@@ -72,25 +64,42 @@ export default async function ProjectSettingsPage({ params }: PageProps<"/projec
               </ButtonLink>
             </CardBody>
           </Card>
-          <Card>
-            <CardHeader title="Competitors" description="Used for gap analysis, share of voice and AI visibility." />
-            <CardBody className="flex flex-col gap-3">
-              <ul className="flex flex-col divide-y divide-line text-sm">
-                {comps.map((d) => (
-                  <li key={d} className="flex items-center justify-between gap-2 py-1.5">
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{d}</span>
-                    <form action={removeCompetitor.bind(null, id, d)} className="shrink-0">
-                      <Button variant="ghost" size="sm" type="submit" aria-label={`Remove ${d}`}>
-                        Remove
-                      </Button>
-                    </form>
-                  </li>
-                ))}
-                {!comps.length && <li className="py-1.5 text-muted">None yet</li>}
-              </ul>
-              <CompetitorForm action={addCompetitorsFromForm.bind(null, id)} />
-            </CardBody>
-          </Card>
+          {project.archived ? (
+            // Competitors (/competitors) is the list's home, but it shows the project in hand, which an archived project can't be. So its list stays editable here.
+            <Card>
+              <CardHeader title="Competitors" description="Used for gap analysis, share of voice and AI visibility." />
+              <CardBody className="flex flex-col gap-3">
+                <ul className="flex flex-col divide-y divide-line text-sm">
+                  {comps.map((d) => (
+                    <li key={d} className="flex items-center justify-between gap-2 py-1.5">
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{d}</span>
+                      <form action={removeCompetitor.bind(null, id, d)} className="shrink-0">
+                        <Button variant="ghost" size="sm" type="submit" aria-label={`Remove ${d}`}>
+                          Remove
+                        </Button>
+                      </form>
+                    </li>
+                  ))}
+                  {!comps.length && <li className="py-1.5 text-muted">None yet</li>}
+                </ul>
+                <CompetitorForm action={addCompetitorsFromForm.bind(null, id)} />
+              </CardBody>
+            </Card>
+          ) : (
+            <Card>
+              <CardBody className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div className="min-w-0 flex-[1_1_14rem]">
+                  <h2 className="text-[15px] font-medium">Competitors</h2>
+                  <p className="mt-0.5 text-[13px] text-muted">
+                    {comps.length === 0 ? "None yet." : `${comps.length} on this project's list.`} Used for gap analysis, share of voice and AI visibility. They are added and removed on Competitors.
+                  </p>
+                </div>
+                <ButtonLink href="/competitors" variant="secondary" size="sm">
+                  {comps.length ? "Manage competitors" : "Add competitors"}
+                </ButtonLink>
+              </CardBody>
+            </Card>
+          )}
           <Card>
             <CardHeader
               title="AI visibility"
@@ -100,20 +109,12 @@ export default async function ProjectSettingsPage({ params }: PageProps<"/projec
               <span>
                 Branded prompts are <b>{project.aiIncludeBranded ? "counted" : "left out"}</b>
               </span>
+              {/* The action takes the next value bound to it, not a form field, so this stays a button: a Toggle would post a field the action doesn't read. */}
               <form action={setIncludeBranded.bind(null, id, !project.aiIncludeBranded)}>
                 <Button variant="secondary" size="sm" type="submit">
                   {project.aiIncludeBranded ? "Leave out" : "Count them"}
                 </Button>
               </form>
-            </CardBody>
-          </Card>
-          <Card>
-            <CardHeader title="Integrations" />
-            <CardBody>
-              <dl className="grid gap-2 text-sm">
-                <Integration name="Search Console" connected={project.gscProperty ? propertyName(project.gscProperty) : null} connectHref={project.archived ? null : "/gsc"} reconnect={searchFailure.get(id)?.kind === "reconnect"} />
-                <Integration name="Analytics" connected={analytics} connectHref={project.archived ? null : "/analytics"} reconnect={analyticsFailure.get(id)?.kind === "reconnect"} />
-              </dl>
             </CardBody>
           </Card>
           {project.archived ? (

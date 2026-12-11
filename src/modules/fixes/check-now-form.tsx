@@ -20,12 +20,12 @@ export function CheckNowForm({ action, id }: { action: (prev: CheckNowState, for
         </Button>
       </form>
       {!pending && state.error && (
-        <p role="alert" className="max-w-[60ch] text-xs [overflow-wrap:anywhere] text-bad">
+        <p role="alert" className="max-w-[40ch] text-xs [overflow-wrap:anywhere] text-bad">
           <RefusalText text={state.error} />
         </p>
       )}
       {!pending && state.ok && (
-        <p role="status" className="max-w-[60ch] text-xs [overflow-wrap:anywhere] text-secondary">
+        <p role="status" className="max-w-[40ch] text-xs [overflow-wrap:anywhere] text-secondary">
           {state.ok}
         </p>
       )}

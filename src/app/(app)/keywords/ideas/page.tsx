@@ -6,17 +6,19 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { ResearchStart } from "@/components/ui/research-start";
 import { Section } from "@/components/ui/section";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
+import { StatusLine } from "@/components/ui/status-line";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { isFree } from "@/lib/billing/gates";
 import { spendState } from "@/lib/billing/spend";
 import { locationName } from "@/lib/dataforseo/locations";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatShortDate } from "@/lib/format";
 import { getCurrentProject, type Project } from "@/lib/projects";
 import { wantsRun } from "@/lib/run-request";
 import { projectScope } from "@/lib/workspace";
-import { workspaceScope } from "@/lib/workspace/current";
+import { currentTimeZone, workspaceScope } from "@/lib/workspace/current";
 import { ideasFigures, ideasSentence } from "@/modules/keywords/brief";
 import { load, peek, settle } from "@/modules/keywords/dfs";
 import { IdeasExplorer } from "@/modules/keywords/components/ideas-explorer";
@@ -26,9 +28,11 @@ import { CountryDataNote, FetchedNote, ResearchForm, RunPrompt } from "@/modules
 import { costLabel } from "@/modules/keywords/format";
 import { listOptions, listSummaries } from "@/modules/keywords/lists";
 import { href, keywordQuery, keywordTabs, param, resolveMarket } from "@/modules/keywords/market";
-import { IDEA_MODES, MAX_KEYWORD_LENGTH, type IdeaMode, type Market } from "@/modules/keywords/requests";
+import { recentLookups } from "@/modules/keywords/recent";
+import { IDEA_MODES, IDEAS_LIMIT, MAX_KEYWORD_LENGTH, type IdeaMode, type Market } from "@/modules/keywords/requests";
 import { columnsWithData, relatedRows, toKeywordRow, type KeywordRow } from "@/modules/keywords/transform";
 import type { RelatedResult, SuggestionsResult } from "@/modules/keywords/types";
+import { rules } from "@/plan-policy/rules";
 
 export const metadata = { title: "Keyword ideas" };
 
@@ -59,8 +63,9 @@ export default async function IdeasPage({ searchParams }: PageProps<"/keywords/i
   const cost = q && cachedModes.has(mode) ? 0 : spec.estUsd;
   const header = (
     <>
-      <PageHeader title="Keyword research" description={`Suggestions, related searches and questions around a seed keyword · ${locationName(m.locationCode)}`} />
+      <PageHeader title="Keyword ideas" description="Start from one keyword and get the phrases that contain it, the searches Google relates to it and the questions people ask about it." />
       <ModuleTabs tabs={keywordTabs(q, m.locationCode)} />
+      <StatusLine items={[locationName(m.locationCode), "Ideas kept 30 days", `Filtering and grouping ${rules.hasPlans ? "use no credits" : "cost nothing"}`]} />
     </>
   );
   // Free has no research credits, so it's told what Starter adds instead of offered a lookup it would refuse.
@@ -87,7 +92,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/keywords/i
       {tooLong ? (
         <EmptyState title="That keyword is too long" description={`Keywords can be up to ${formatNumber(MAX_KEYWORD_LENGTH)} characters, so nothing was looked up.`} />
       ) : !q ? (
-        <EmptyState title="Start from a seed keyword" description="Ideas come back with volume, difficulty, cost per click and intent. Filtering and grouping them is free." />
+        <IdeasStart workspaceId={workspaceId} m={m} />
       ) : (
         <>
           {/* Only the row scrolls when the costs don't fit a narrow screen. None of these links carries run=1. */}
@@ -104,7 +109,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/keywords/i
           {cost > 0 && !run ? (
             <RunPrompt
               title={`${IDEA_MODES[mode].label} for “${q}” aren't loaded yet`}
-              description={`${IDEA_MODES[mode].help}. Up to 500 ideas, kept for 30 days. You pay per idea returned, so the real cost is often lower.`}
+              description={`${IDEA_MODES[mode].help}. Up to ${formatNumber(IDEAS_LIMIT)} ideas. You pay per idea returned, so the real cost is often lower.`}
               href={href("/keywords/ideas", { q, loc: m.locationCode, mode, run: 1 })}
               costUsd={cost}
               refused={refusal?.message}
@@ -117,6 +122,26 @@ export default async function IdeasPage({ searchParams }: PageProps<"/keywords/i
         </>
       )}
     </>
+  );
+}
+
+/**
+ * The page before a seed is typed: what a list of ideas holds, and the keywords this workspace looked up
+ * lately as seeds. A row only fills the box in. The price still shows and nothing is spent until Run is pressed.
+ */
+async function IdeasStart({ workspaceId, m }: { workspaceId: number; m: Market }) {
+  const [recent, timeZone] = await Promise.all([recentLookups(workspaceId, m), currentTimeZone()]);
+  return (
+    <ResearchStart
+      showsTitle="What a list of ideas shows"
+      shows={[
+        `Up to ${formatNumber(IDEAS_LIMIT)} keywords around the seed, as suggestions, related searches or questions.`,
+        "Search volume, difficulty, cost per click and search intent for each one.",
+        "Word groups and filters to narrow the list, and a way to save the keywords you pick to a list.",
+      ]}
+      recent={recent.slice(0, 8).map((r) => ({ label: r.keyword, sub: `Looked up ${formatShortDate(r.lookedUpAt, timeZone)}`, href: href("/keywords/ideas", { q: r.keyword, loc: m.locationCode }) }))}
+      recentTitle="Recent keyword lookups, as a seed"
+    />
   );
 }
 

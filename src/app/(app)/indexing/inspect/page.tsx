@@ -3,9 +3,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { formatDateTime, formatDateTimeZoned } from "@/lib/format";
 import { inspectUrl } from "@/modules/google/actions";
 import { projectScope } from "@/lib/workspace";
@@ -17,6 +19,8 @@ import { IndexingTabs } from "@/modules/indexing/ui/tabs";
 
 export const metadata = { title: "URL inspection · Indexing" };
 
+const PAGE = { title: "URL inspection", description: "Ask Google whether one URL is indexed, and why not." };
+
 const TONE: Record<string, "good" | "warn" | "bad" | "neutral"> = { PASS: "good", NEUTRAL: "warn", PARTIAL: "warn", FAIL: "bad", ERROR: "bad" };
 
 const verdictWords = (verdict: string | null) => (verdict ? (VERDICT_WORDS[verdict] ?? plainState(verdict)) : null);
@@ -26,7 +30,7 @@ const coverageWords = (h: { verdict: string | null; coverageState: string | null
 
 export default async function InspectPage({ searchParams }: PageProps<"/indexing/inspect">) {
   const sp = await searchParams;
-  const ctx = await gscPropertyContext(sp, "URL inspection", <IndexingTabs />);
+  const ctx = await gscPropertyContext(sp, PAGE, <IndexingTabs />);
   if (!ctx.ready) return ctx.view;
   const { project } = ctx;
   const [history, timeZone] = await Promise.all([recentInspections(projectScope(project)), currentTimeZone()]);
@@ -35,8 +39,9 @@ export default async function InspectPage({ searchParams }: PageProps<"/indexing
 
   return (
     <>
-      <PageHeader title="URL inspection" description={`Ask Google whether one URL is indexed, and why not. Quota: 2,000 a day per property · ${gscSource(project.gscProperty)}`} />
+      <PageHeader {...PAGE} />
       <IndexingTabs />
+      <StatusLine items={[gscSource(project.gscProperty), "Answered live by Google", "Google allows 2,000 inspections a day per property"]} />
       <GscBriefing sentence={inspectSentence(history)} figures={inspectFigures(history)} />
 
       <Card className="mt-6">
@@ -84,7 +89,10 @@ export default async function InspectPage({ searchParams }: PageProps<"/indexing
         </Section>
       )}
 
-      <Section title="History">
+      <Section title="History" description="The URLs inspected from this page, newest first.">
+        {history.length === 0 ? (
+          <EmptyState level={3} title="No inspections yet" description="Inspect a URL above. Google's answer shows here, and every inspection after it is kept in this list." />
+        ) : (
         <DataTable
           filename={`${project.domain}-inspections`}
           columns={[
@@ -96,6 +104,7 @@ export default async function InspectPage({ searchParams }: PageProps<"/indexing
           ]}
           rows={history.map((h) => ({ ...h, when: formatDateTime(h.inspectedAt, timeZone), verdictWords: verdictWords(h.verdict), coverage: coverageWords(h), lastCrawl: h.lastCrawlTime ? formatDateTime(h.lastCrawlTime, timeZone) : "–" }))}
         />
+        )}
       </Section>
     </>
   );

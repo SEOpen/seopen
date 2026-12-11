@@ -16,15 +16,16 @@ import { formatNumber } from "@/lib/format";
 import { ActionForm } from "@/components/ui/action-form";
 import { addAlias, addSuggestedCompetitor, removeAlias } from "@/modules/ai/actions";
 import { brandsFigures, brandsSentence } from "@/modules/ai/brief";
-import { AiTabs } from "@/modules/ai/components/chrome";
+import { AiLocked, aiNeedsPlan, AiStatusLine, AiTabs, RunStatus } from "@/modules/ai/components/chrome";
 import { getSuggestedCompetitors } from "@/modules/ai/data";
 import { loadBrands } from "@/modules/ai/run";
 
-export const metadata = { title: "AI brands" };
+export const metadata = { title: "Brands in AI answers" };
 
 export default async function AiBrandsPage() {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
+  if (await aiNeedsPlan(projectScope(project))) return <AiLocked title="Brands in AI answers" description="The names SEOpen looks for in AI answers: your project and its competitors." />;
   const [brands, aliases] = await Promise.all([
     loadBrands(project),
     db.select().from(aiBrandAliases).where(inScope(aiBrandAliases, projectScope(project))).orderBy(asc(aiBrandAliases.alias)),
@@ -35,15 +36,18 @@ export default async function AiBrandsPage() {
   return (
     <>
       <PageHeader
-        title="AI visibility"
-        description="The names SEOpen looks for in AI answers. Each brand matches its domain name in any capitalisation, with or without a hyphen or space; your own brand also matches the project’s name."
+        title="Brands in AI answers"
+        description="The names SEOpen looks for in AI answers: your project and its competitor list, which is the same list as on Competitors, where it is edited."
         actions={
-          <ButtonLink href={`/projects/${project.id}/settings`} prefetch={false} variant="secondary">
+          <ButtonLink href="/competitors" variant="secondary">
             Edit competitors
           </ButtonLink>
         }
       />
       <AiTabs />
+      <AiStatusLine scope={projectScope(project)} />
+      {/* This page has no Run now. */}
+      <RunStatus scope={projectScope(project)} canRun={false} />
       <Briefing sentence={brandsSentence(counts)}>
         {brandsFigures(counts).map((f) => (
           <FigureView key={f.id} data={f} />
@@ -51,7 +55,7 @@ export default async function AiBrandsPage() {
       </Briefing>
 
       <div className="module-rail">
-        <Section title="Tracked brands" description="Your project first, then its competitors" className="mt-6">
+        <Section title="Tracked brands" description="Your project first, then its competitors. Each brand matches its domain name in any capitalisation, with or without a hyphen or space. Your own brand also matches the project’s name." className="mt-6">
           <div className="panel overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="table-head">
@@ -83,7 +87,6 @@ export default async function AiBrandsPage() {
                             <form key={a.id} action={removeAlias.bind(null, project.id, a.id)}>
                               <button
                                 aria-label={`Remove alias ${a.alias}`}
-                                title="Remove alias"
                                 className="inline-flex h-5 items-center gap-1 rounded-sm bg-surface-2 px-[7px] text-xs whitespace-nowrap text-secondary hover:text-bad focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent"
                               >
                                 {a.alias}

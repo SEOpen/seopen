@@ -126,13 +126,13 @@ export function landingPageColumns(rows: readonly PageRow[], { source, compare }
   const specs: (ColumnSpec | false)[] = [
     { key: "landingPage", label: "Landing page", format: "link", href: "/gsc/page?url={gscPage}" },
     { key: "sessions", label: "Sessions", format: "number" },
-    compare && { key: "sessionsDelta", label: "Change", format: "delta" },
+    compare && { key: "sessionsDelta", label: "Sessions change", format: "delta" },
     { key: "engagementRate", label: "Engaged", format: "pct" },
     source === "ga4" && !none("keyEvents") && { key: "keyEvents", label: "Key events", format: "number" },
     source === "ga4" && !none("totalRevenue") && { key: "totalRevenue", label: "Revenue", format: "usd" },
     !unmatched("gscClicks") && { key: "gscClicks", label: "Search clicks", format: "number" },
     !unmatched("gscImpressions") && { key: "gscImpressions", label: "Impressions", format: "number" },
-    !unmatched("gscCtr") && { key: "gscCtr", label: "Click rate", format: "pct" },
+    !unmatched("gscCtr") && { key: "gscCtr", label: "CTR", format: "pct" },
     !unmatched("gscPosition") && { key: "gscPosition", label: "Search Console position", format: "position" },
   ];
   return specs.filter((c): c is ColumnSpec => !!c);

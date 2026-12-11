@@ -7,13 +7,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { db } from "@/db";
 import { apiLedger, workspaces, workspaceUsage } from "@/db/schema";
-import { DAILY_ALERT_USD, findSpendAlerts } from "@/lib/billing/alerts";
+import { DAILY_ALERT_USD, WEEKLY_ALERT_SHARE, findSpendAlerts } from "@/lib/billing/alerts";
 import { creditsUsed, limitsFor } from "@/lib/billing/gates";
 import { admin } from "@/plan-policy/admin";
 import { rules } from "@/plan-policy/rules";
 import { platformCapUsd } from "@/lib/billing/spend";
 import { platformMonthUsage } from "@/lib/billing/usage";
-import { formatNumber, formatShortDate, formatUsd } from "@/lib/format";
+import { formatNumber, formatPct, formatShortDate, formatUsd } from "@/lib/format";
 import { OWNER_WORKSPACE_ID } from "@/lib/workspace";
 import { requireAdmin } from "@/lib/admin/access";
 import { currentTimeZone } from "@/lib/workspace/current";
@@ -84,7 +84,7 @@ export default async function AdminPage() {
 
   return (
     <>
-      <PageHeader title="Workspaces" description="Every workspace's plan and spend this month, read live. Suspending stops paid calls and jobs; data stays." />
+      <PageHeader title="Workspaces" description="Every workspace's plan and spend this month, with a switch that suspends its paid calls and jobs and keeps its data." />
       <Briefing
         sentence={workspacesSentence({ total: rows.length, kinds: extra.kinds, suspended: rows.filter((r) => r.status === "suspended").length, alerts: alerts.length, spentUsd: platform.spentUsd, capUsd: cap })}
       >
@@ -92,7 +92,11 @@ export default async function AdminPage() {
         {extra.figures.map((f) => (
           <Figure key={f.label} label={f.label} value={f.value} caption={f.caption} />
         ))}
-        <Figure label="Spend alerts" value={formatNumber(alerts.length)} caption={`over ${formatUsd(DAILY_ALERT_USD, 0)}/day or half the ceiling/week`} />
+        <Figure
+          label="Spend alerts"
+          value={formatNumber(alerts.length)}
+          help={`Workspaces that spent over ${formatUsd(DAILY_ALERT_USD, 0)} in the last day, or over ${formatPct(WEEKLY_ALERT_SHARE, 0)} of their monthly ceiling in the last week.`}
+        />
       </Briefing>
 
       <Section title="All workspaces">

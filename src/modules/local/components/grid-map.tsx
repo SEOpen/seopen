@@ -189,7 +189,7 @@ function PointPanel({ point, center, ours }: { point: MapPoint | null; center: {
       <h3 className="text-sm font-medium">{pointPlace(center, point)}</h3>
       <p className="mt-1 text-xs text-muted">
         {b === "pending"
-          ? "Waiting for Google Maps. Reload in a minute."
+          ? "Waiting for Google Maps. This point fills in on its own while the check runs."
           : b === "failed"
             ? `This search failed, so it says nothing about your rank${point.error ? ` (${point.error})` : ""}. It isn't counted as not found.`
             : b === "none"
