@@ -88,18 +88,25 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
   const notes = (
     <>
       {depthHint && (
-        <p className="max-w-[80ch]">
-          {depthHint.message}
-          {depthHint.suggestedDepth != null && (
-            <>
-              {" "}
-              <Link href="/rank/settings" className="text-accent hover:underline">
-                Change the daily check depth
-              </Link>
-              .
-            </>
-          )}
-        </p>
+        // One sentence, with what a deeper check would cover and cost folded under it.
+        <details className="group">
+          <summary className="cursor-pointer list-none rounded-sm focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+            {depthHint.summary} <span className="whitespace-nowrap text-accent group-open:hidden">Details</span>
+            <span className="hidden whitespace-nowrap text-accent group-open:inline">Hide details</span>
+          </summary>
+          <p className="mt-1 max-w-[80ch]">
+            {depthHint.detail}
+            {depthHint.suggestedDepth != null && (
+              <>
+                {" "}
+                <Link href="/rank/settings" className="text-accent hover:underline">
+                  Change the daily check depth
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        </details>
       )}
       {placeNotes()}
     </>

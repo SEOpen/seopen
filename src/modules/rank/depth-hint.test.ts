@@ -34,6 +34,16 @@ describe("depthHint", () => {
     );
   });
 
+  it("splits the hint into one sentence and the rest, for a page that folds the rest", () => {
+    const h = depthHint(input())!;
+    expect(h.summary).toBe("2 keywords with no position here average past the top 20 in Search Console, deeper than the daily check reads.");
+    expect(h.detail.startsWith("Those are averages over the last 28 days, down to #87. Checking the top 100 would read as deep as all their averages.")).toBe(true);
+    expect(h.detail.endsWith("The weekly check reads the top 100, so they may show a position after its next run.")).toBe(true);
+    const one = depthHint(input({ rows: [row(1, "seo tool", null)], searchConsole: new Map([["seo tool", 140]]) }))!;
+    expect(one.summary).toBe("1 keyword with no position here averages #140 in Search Console, past the top 20 the daily check reads.");
+    expect(one.detail.startsWith("That's its average over the last 28 days.")).toBe(true);
+  });
+
   it("picks the shallowest allowed depth that covers the deepest", () => {
     const h = depthHint(input({ searchConsole: new Map([["seo tool", 24], ["rank tracker", 29.6]]) }))!;
     expect(h.suggestedDepth).toBe(30);

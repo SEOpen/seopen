@@ -49,6 +49,10 @@ export interface DepthHint {
   lookedAlready: number;
   /** The whole hint as plain sentences. */
   message: string;
+  /** The hint in one sentence, for a page that keeps the rest folded. */
+  summary: string;
+  /** What `summary` leaves out: the window, what a deeper check would cover and cost, and what the weekly check may still find. */
+  detail: string;
 }
 
 /**
@@ -88,17 +92,39 @@ export function depthHint(input: DepthHintInput): DepthHint | null {
     sweepCovers,
     lookedAlready,
   };
-  return { ...hint, message: depthHintMessage(hint) };
+  return { ...hint, message: depthHintMessage(hint), ...depthHintShort(hint) };
 }
 
-function depthHintMessage(h: Omit<DepthHint, "message">): string {
+type HintFigures = Omit<DepthHint, "message" | "summary" | "detail">;
+
+/** The same hint split for a page: one sentence to show, and the rest to fold under it. */
+function depthHintShort(h: HintFigures): Pick<DepthHint, "summary" | "detail"> {
+  const one = h.keywords === 1;
+  return {
+    summary: one
+      ? `1 keyword with no position here averages #${h.deepest} in Search Console, past the top ${h.depth} the daily check reads.`
+      : `${h.keywords} keywords with no position here average past the top ${h.depth} in Search Console, deeper than the daily check reads.`,
+    detail: [one ? `That's its average over the last ${DEPTH_HINT_DAYS} days.` : `Those are averages over the last ${DEPTH_HINT_DAYS} days, down to #${h.deepest}.`, ...depthHintRest(h)].join(" "),
+  };
+}
+
+function depthHintMessage(h: HintFigures): string {
   const n = h.keywords;
   const they = n === 1 ? "it" : "they";
   const parts = [
     n === 1
       ? `1 keyword with no position here averages #${h.deepest} in Search Console over the last ${DEPTH_HINT_DAYS} days, past the top ${h.depth} the daily check reads.`
       : `${n} keywords with no position here average past the top ${h.depth} in Search Console over the last ${DEPTH_HINT_DAYS} days, down to #${h.deepest}. The daily check only reads the top ${h.depth}.`,
+    ...depthHintRest(h),
   ];
+  return parts.join(" ");
+}
+
+/** What follows the opening: what a deeper check would cover and cost, then what the weekly check and earlier checks say. */
+function depthHintRest(h: HintFigures): string[] {
+  const n = h.keywords;
+  const they = n === 1 ? "it" : "they";
+  const parts: string[] = [];
   if (h.suggestedDepth != null && h.unitsSuggested != null) {
     // Reading as deep as an average doesn't promise a find: a check may already have read that deep (`lookedAlready`).
     const reach = h.covered === n ? (n === 1 ? "would read as deep as its average" : "would read as deep as all their averages") : `would read as deep as the averages of ${h.covered} of them`;
@@ -121,5 +147,5 @@ function depthHintMessage(h: Omit<DepthHint, "message">): string {
       `${which} didn't turn up in a check that read deep enough in the last ${DEPTH_HINT_DAYS} days either. Search Console averages every country and device, so a deeper daily check may not find ${h.lookedAlready === 1 ? "it" : "them"} here.`,
     );
   }
-  return parts.join(" ");
+  return parts;
 }
