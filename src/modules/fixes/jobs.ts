@@ -10,14 +10,13 @@ import { urlInProperty } from "@/modules/google/inspect-url";
 import { GoogleNotConnectedError } from "@/modules/google/types";
 import { dueResults, pastLastCheckpoint } from "./measure";
 import { inspectForFix, recordCheck, runLiveCheck, type GoogleView } from "./ops";
+import { GIVE_UP_DAYS } from "./results";
 import { measureSimilarFixes } from "./similar-text";
 import { catchUpAuditFixes, refreshPageImpressions, syncSearchConsoleFixes } from "./sync";
 
 /** A run's limits: these fetch customers' sites and use Search Console's inspection quota. */
 const LIVE_CHECKS_PER_RUN = 50;
 const INSPECTIONS_PER_RUN = 20;
-/** After this long a fix that never reached the page stops being retried. Its next crawl can still settle it. */
-const GIVE_UP_DAYS = 30;
 const DAY_MS = 86_400_000;
 
 type Project = typeof projects.$inferSelect;

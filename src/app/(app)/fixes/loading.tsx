@@ -1,5 +1,5 @@
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 export default function Loading() {
-  return <PageSkeleton label="Loading fixes" />;
+  return <PageSkeleton tabs shape="report" label="Loading fixes" />;
 }

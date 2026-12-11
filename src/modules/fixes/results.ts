@@ -11,6 +11,10 @@ import { fixDef, isManualCode, isSiteWide } from "./catalog";
 
 /** Days after going live. */
 export const CHECKPOINTS = [7, 14, 28] as const;
+
+/** After this many days a change that never showed on the live page stops being looked for. Its next crawl can still settle it. */
+export const GIVE_UP_DAYS = 30;
+
 /** Clicks across both windows before a percentage means anything. */
 const MIN_CLICKS = 20;
 /** Impressions across both windows, when there are too few clicks to read. */

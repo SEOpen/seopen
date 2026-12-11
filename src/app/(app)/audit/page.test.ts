@@ -5,7 +5,6 @@ import type { Refusal } from "@/lib/billing/errors";
 import { CheckFailureCallout } from "@/components/ui/check-failure-callout";
 import { Briefing } from "@/components/ui/briefing";
 import { CRAWL_CANCELLED } from "@/lib/dataforseo/failure-copy";
-import { CrawlForm } from "@/modules/audit/components/crawl-form";
 import { FixesNext } from "@/modules/audit/components/bits";
 import { SiteWideNotices } from "@/modules/audit/components/site-wide-notices";
 import { rules } from "@/plan-policy/rules";
@@ -25,7 +24,7 @@ vi.mock("@/lib/workspace/current", async (original) => ({ ...(await original<typ
 vi.mock("@/lib/billing/check-gate", () => ({ checkGate: async () => () => refusal.current }));
 // Workspace 7 is whatever another test left in seopen_test, so the spend banner's state is fixed here: nothing refused.
 vi.mock("@/lib/billing/spend", async (original) => ({ ...(await original<typeof import("@/lib/billing/spend")>()), spendState: async () => ({ refusal: null }) }));
-vi.mock("@/modules/audit/crawl", async (original) => ({ ...(await original<typeof import("@/modules/audit/crawl")>()), activeCrawl: async () => null, getSettings: async () => ({ maxPages: 100, weekly: false }) }));
+vi.mock("@/modules/audit/crawl", async (original) => ({ ...(await original<typeof import("@/modules/audit/crawl")>()), activeCrawl: async () => null, getSettings: async () => ({ maxPages: 100, weeklyEnabled: false }) }));
 vi.mock("@/modules/audit/queries", async (original) => ({
   ...(await original<typeof import("@/modules/audit/queries")>()),
   resolveCrawl: async () => ({ crawl: finished.current, previous: null, all: finished.current ? [finished.current] : [] }),
@@ -77,7 +76,7 @@ describe("/audit and Overview agree about a crawl", () => {
     history.current = [crawl("Timed out")];
     const page = await open();
     expect(callouts(page)[0].props.title).toMatch(/^Last crawl failed/);
-    expect(callouts(page)[0].props.link?.href).toBe("#new-crawl");
+    expect(callouts(page)[0].props.link?.href).toBe("/audit/crawls");
     expect(sentence(page)).toMatch(/failed/);
   });
 
@@ -88,34 +87,6 @@ describe("/audit and Overview agree about a crawl", () => {
     expect(props.link?.href).toBe("/billing");
     expect(props.again).toBe(FREE_PLAN_REFUSAL.message);
     expect(props.reason).not.toMatch(/start a new one|run it again/i);
-  });
-});
-
-describe("/audit's New crawl form", () => {
-  const form = (page: ReactElement) => find<{ disabledReason?: string | null }>(page, CrawlForm)[0].props;
-
-  it("says this week's Free audit is used before Start crawl is clicked, not after", async () => {
-    history.current = [];
-    refusal.current = { code: "free_audit", upgradable: false, message: "The Free plan includes one site audit a week, and this week's has been used." };
-    expect(form(await open()).disabledReason).toBe(refusal.current.message);
-  });
-
-  it("is on when nothing refuses it", async () => {
-    history.current = [];
-    expect(form(await open()).disabledReason).toBeFalsy();
-  });
-
-  // Before any results Start crawl runs on one click, as it did for the first crawl, whatever the last one died of.
-  it.each(["Timed out", "50000 Internal Error.", "40501 Invalid Field"])("starts on one click with no results yet, after a crawl that failed with %s", async (error) => {
-    history.current = [crawl(error)];
-    expect(find<{ first: boolean }>(await open(), CrawlForm)[0].props.first).toBe(true);
-  });
-
-  it("asks first once there are results to look at", async () => {
-    const done = { id: 2, status: "done", error: null, trigger: "manual", createdAt: new Date("2026-11-07T10:00:00Z"), finishedAt: new Date("2026-11-07T10:20:00Z"), pagesCrawled: 40, maxPages: 100, enableJavascript: false, healthScore: 81, errors: 3, warnings: 0, notices: 0, costUsd: 0 };
-    finished.current = done;
-    history.current = [crawl("50000 Internal Error."), done];
-    expect(find<{ first: boolean }>(await open(), CrawlForm)[0].props.first).toBe(false);
   });
 });
 

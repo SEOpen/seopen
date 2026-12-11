@@ -39,3 +39,12 @@ export async function auditRuns(scope: ProjectScope, now = new Date()): Promise<
   if (!active) return [];
   return readCrawl(active, await doneCrawls(scope, 5), now);
 }
+
+/**
+ * A homepage Lighthouse test under way. Its row keeps one state for asked and running, and no count,
+ * so the reading says only that it is under way and when it was asked for. Pure.
+ */
+export function readLighthouse(test: { status: string; createdAt: Date } | null): RunReading[] {
+  if (test?.status !== "queued") return [];
+  return [{ id: "lighthouse", label: "Lighthouse test", href: "/audit/speed", state: "running", startedAt: test.createdAt.toISOString(), phase: "Testing the homepage", past: [], timing: "A test takes up to 2 minutes." }];
+}
