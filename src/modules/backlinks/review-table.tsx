@@ -9,7 +9,7 @@ import { DataTableCore } from "@/components/ui/data-table";
 import type { ActionRefusal } from "@/lib/action-result";
 import { formatNumber } from "@/lib/format";
 import { setDomainDecision } from "./actions";
-import { columnsWithData, type ReviewLabel } from "./logic";
+import { columnsWithData, DOMAIN_STRENGTH_HELP, type ReviewLabel } from "./logic";
 
 export interface ReviewTableRow extends Record<string, unknown> {
   domain: string;
@@ -102,8 +102,8 @@ export function ReviewTable({ rows, projectId, filename, toolbar }: { rows: Revi
         enableSorting: false,
         cell: ({ row }) => <span className="block max-w-[22rem] text-xs text-muted">{row.original.reasons || "No risk rules matched"}</span>,
       },
-      { id: "spamScore", accessorKey: "spamScore", header: "Spam", meta: { align: "right" }, cell: ({ getValue }) => formatNumber(getValue() as number) },
-      { id: "rank", accessorKey: "rank", header: "Domain strength", meta: { align: "right" }, cell: ({ getValue }) => formatNumber(getValue() as number) },
+      { id: "spamScore", accessorKey: "spamScore", header: "Spam score", meta: { align: "right" }, cell: ({ getValue }) => formatNumber(getValue() as number) },
+      { id: "rank", accessorKey: "rank", header: "Domain strength", meta: { align: "right", help: DOMAIN_STRENGTH_HELP, label: "Domain strength" }, cell: ({ getValue }) => formatNumber(getValue() as number) },
       { id: "backlinks", accessorKey: "backlinks", header: "Links", meta: { align: "right" }, cell: ({ getValue }) => formatNumber(getValue() as number) },
       {
         id: "anchor",

@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PlanFeature } from "@/components/ui/plan-feature";
 import { FigureView } from "@/components/ui/figure";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { ResearchStart, type StartRow } from "@/components/ui/research-start";
 import { Section } from "@/components/ui/section";
 import { Trend } from "@/components/ui/trend";
 import { isFree } from "@/lib/billing/gates";
@@ -30,7 +31,7 @@ import {
   type LinkReading,
   type NewSpam,
 } from "@/modules/backlinks/brief";
-import { BacklinksHeader, BacklinksInvalid, CostNote, onFreePlan, resolveTarget, RunNeeded, wantsRun } from "@/modules/backlinks/header";
+import { BacklinksHeader, BacklinksInvalid, CostNote, onFreePlan, resolveTarget, RunNeeded, startRows, statusPart, targetLabel, wantsRun } from "@/modules/backlinks/header";
 import { dofollowShare, estimateCostUsd, toNewLostSeries } from "@/modules/backlinks/logic";
 import { NewLostChart } from "@/modules/backlinks/new-lost-chart";
 import { RefreshButton } from "@/modules/backlinks/refresh-button";
@@ -52,18 +53,20 @@ export default async function BacklinksPage({ searchParams }: PageProps<"/backli
   if (invalid) return <BacklinksInvalid invalid={invalid} />;
   if (!target) return <NoProject />;
   const t: Target = { target, workspaceId, projectId: isProjectDomain ? project!.id : null };
+  // Read here, not in the overview: the rows are the same whatever it loads, and they cost nothing.
+  const start = await startRows(project, target);
 
   return (
     <Suspense
       fallback={
         <>
           <Header {...t} loading />
-          <PageSkeleton header={false} label="Loading backlinks" />
+          <PageSkeleton header={false} shape="report" label="Loading backlinks" />
         </>
       }
     >
       {/* Free never asks to spend, so a run=1 address only reads what's already saved. */}
-      <Overview {...t} run={!(await onFreePlan()) && (await wantsRun(sp.run))} />
+      <Overview {...t} start={start} run={!(await onFreePlan()) && (await wantsRun(sp.run))} />
     </Suspense>
   );
 }
@@ -77,12 +80,8 @@ function Header({ target, projectId, freshness, loading, refresh = true, refused
   return (
     <BacklinksHeader
       loading={loading}
-      description={
-        <>
-          Link profile for <span className="font-medium text-fg">{target}</span>
-          {projectId && " (your project)"}.{freshness && ` ${freshness}`}
-        </>
-      }
+      description="The links other sites point at a domain: how many there are, how strong they make it, and what it gained or lost."
+      status={[targetLabel(target, !!projectId), freshness && statusPart(freshness)]}
       target={target}
       actions={
         refresh && !loading ? (
@@ -148,7 +147,14 @@ function Pair({ children }: { children: ReactNode }) {
   return <div className="grid gap-x-8 @3xl/main:grid-cols-2">{children}</div>;
 }
 
-async function Overview({ target, workspaceId, projectId, run }: Target & { run: boolean }) {
+/** What loading the overview puts on the page, for the start of it. Each line is a section drawn below. */
+const SHOWS = [
+  "How many backlinks and referring domains point at the domain, its domain strength and its spam score.",
+  "New and lost links and referring domains, month by month for a year.",
+  "Where the links come from by domain ending, and how many are followed, broken or images.",
+];
+
+async function Overview({ target, workspaceId, projectId, run, start }: Target & { run: boolean; start?: StartRow[] }) {
   const { refusal, workspace } = await spendState(workspaceId);
   const t = { target, workspaceId, projectId, refused: refusal?.message };
   const reviewHref = `/backlinks/review?q=${encodeURIComponent(target)}`;
@@ -176,7 +182,7 @@ async function Overview({ target, workspaceId, projectId, run }: Target & { run:
     if (last?.nofollowBacklinks != null) also.push(["Marked nofollow", formatNumber(last.nofollowBacklinks)]);
     return (
       <>
-        <Header {...t} refresh={false} freshness={last ? `Stored numbers from ${formatDay(last.date)}.` : "Not loaded yet."} />
+        <Header {...t} refresh={false} freshness={last ? `Stored numbers from ${formatDay(last.date)}` : "Not loaded yet"} />
         {failure?.at && (
           <CheckFailureCallout
             title={`${lastTry(failure)} (${formatDateTimeZoned(failure.at, timeZone)})`}
@@ -210,6 +216,8 @@ async function Overview({ target, workspaceId, projectId, run }: Target & { run:
             missing={last ? "New and lost links by month, domain endings and the link profile" : undefined}
           />
         )}
+        {/* Nothing stored and nothing loaded: the page is its one Run, so it says what that shows and offers the sites worth looking at. */}
+        {!last && !isFree(workspace) && <ResearchStart shows={SHOWS} sites={start} sitesEmpty="No competitors on this project's list yet. Add them under Competitors." />}
         <History snapshots={stored} />
       </>
     );
@@ -221,7 +229,7 @@ async function Overview({ target, workspaceId, projectId, run }: Target & { run:
     return (
       <>
         <Header {...t} freshness={freshness} />
-        <EmptyState title="No backlink data" description={`Our link index has no backlinks for ${target}.`} />
+        <EmptyState title="No backlink data" description={`Our link index has no backlinks for ${target}. Check the spelling, or look up another domain in the box above.`} />
       </>
     );
   }
@@ -258,10 +266,10 @@ async function Overview({ target, workspaceId, projectId, run }: Target & { run:
 
       <Pair>
         <Section title="Referring domains, new vs lost" description={monthSpan(series)}>
-          {hasMoves("domains") ? <NewLostChart data={series} kind="domains" /> : <p className="text-sm text-secondary">No changes recorded.</p>}
+          {hasMoves("domains") ? <NewLostChart data={series} kind="domains" /> : <p className="text-sm text-secondary">No new or lost referring domains on record for these months.</p>}
         </Section>
         <Section title="Backlinks, new vs lost" description={monthSpan(series)}>
-          {hasMoves("backlinks") ? <NewLostChart data={series} kind="backlinks" /> : <p className="text-sm text-secondary">No changes recorded.</p>}
+          {hasMoves("backlinks") ? <NewLostChart data={series} kind="backlinks" /> : <p className="text-sm text-secondary">No new or lost backlinks on record for these months.</p>}
         </Section>
       </Pair>
 
@@ -277,7 +285,7 @@ async function Overview({ target, workspaceId, projectId, run }: Target & { run:
                 <span className="data text-right">{formatPct(n / (tldTotal || 1), 0)}</span>
               </li>
             ))}
-            {!tlds.length && <li className="text-secondary">No data</li>}
+            {!tlds.length && <li className="text-secondary">The link index has no domain endings on record for these links.</li>}
           </ul>
         </Section>
         <Section title="Profile">

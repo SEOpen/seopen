@@ -1,39 +1,45 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ApiError } from "@/components/api-error";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
 import { DataTable } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { formatNumber } from "@/lib/format";
 import { currentTimeZone } from "@/lib/workspace/current";
 import { getBacklinks, LIST_LIMIT, type LinkStatus } from "@/modules/backlinks/api";
 import { freshnessOf, linksFigures, linksSentence } from "@/modules/backlinks/brief";
-import { BacklinksHeader, BacklinksInvalid, CostNote, FilterPills, onFreePlan, param, resolveTarget, RunNeeded, wantsRun } from "@/modules/backlinks/header";
-import { columnsWithData, linkedPageRows } from "@/modules/backlinks/logic";
+import { BacklinksHeader, BacklinksInvalid, CostNote, FilterPills, onFreePlan, param, resolveTarget, RunNeeded, statusPart, targetLabel, wantsRun } from "@/modules/backlinks/header";
+import { columnsWithData, DOMAIN_STRENGTH_HELP } from "@/modules/backlinks/logic";
+import { href } from "@/modules/keywords/market";
 
-export const metadata = { title: "Backlinks list" };
+export const metadata = { title: "Links" };
 
-const lead = (target: string) => `Individual links pointing to ${target}, strongest source first.`;
-const pagesLead = (target: string) => `The pages of ${target} that the most other sites link to: what earns it its links.`;
+const TITLE = "Links";
+const LEAD = "Each link pointing to a domain, strongest source first, with the page it comes from and the text it uses.";
 
 export default async function LinksPage({ searchParams }: PageProps<"/backlinks/links">) {
   const sp = await searchParams;
+  // "By page linked to" was a view of this list and is now its own tab. The old address still opens it,
+  // with its domain and filters. `run` is never carried: an address that spends must come from a press.
+  if (param(sp.view) === "page") redirect(href("/backlinks/pages", { q: param(sp.q), status: param(sp.status), follow: param(sp.follow) }));
   const { target, invalid, project, isProjectDomain, workspaceId } = await resolveTarget(sp.q);
-  if (invalid) return <BacklinksInvalid invalid={invalid} />;
+  if (invalid) return <BacklinksInvalid invalid={invalid} title={TITLE} description={LEAD} />;
   if (!target) return <NoProject />;
   const s = param(sp.status);
   const status: LinkStatus = s === "new" || s === "lost" ? s : "live";
   const v = param(sp.view);
-  const view = v === "domain" || v === "page" ? v : "all";
+  const view = v === "domain" ? v : "all";
   const follow = param(sp.follow) === "dofollow" ? "dofollow" : "any";
 
   return (
     <Suspense
       fallback={
         <>
-          <BacklinksHeader description={lead(target)} target={target} loading />
-          <PageSkeleton header={false} label="Loading links" />
+          <BacklinksHeader title={TITLE} description={LEAD} status={[target]} target={target} loading />
+          <PageSkeleton header={false} shape="report" label="Loading links" />
         </>
       }
     >
@@ -53,19 +59,20 @@ async function Links({
 }: {
   target: string;
   status: LinkStatus;
-  view: "all" | "domain" | "page";
+  view: "all" | "domain";
   follow: "any" | "dofollow";
   workspaceId: number;
   projectId: number | null;
   run: boolean;
 }) {
+  const who = targetLabel(target, projectId != null);
   let res;
   try {
     res = await getBacklinks(target, { status, onePerDomain: view !== "all", dofollowOnly: follow === "dofollow", workspaceId, projectId, run });
   } catch (e) {
     return (
       <>
-        <BacklinksHeader description={lead(target)} target={target} />
+        <BacklinksHeader title={TITLE} description={LEAD} status={[who]} target={target} />
         <ApiError error={e} />
       </>
     );
@@ -97,7 +104,6 @@ async function Links({
         options={[
           { value: "all", label: "All links" },
           { value: "domain", label: "One per domain" },
-          { value: "page", label: "By page linked to" },
         ]}
       />
       <FilterPills
@@ -115,7 +121,7 @@ async function Links({
   if ("pending" in res) {
     return (
       <>
-        <BacklinksHeader description={`${lead(target)} Not loaded yet.`} target={target} />
+        <BacklinksHeader title={TITLE} description={LEAD} status={[who, "Not loaded yet", "Kept 7 days once loaded"]} target={target} />
         <div className="flex flex-col gap-3">
           {toolbar}
           <RunNeeded what="This backlink list" target={target} costUsd={res.estimateUsd} basePath="/backlinks/links" params={params} ttl="7 days" />
@@ -124,43 +130,7 @@ async function Links({
     );
   }
   const timeZone = await currentTimeZone();
-  const header = <BacklinksHeader description={`${view === "page" ? pagesLead(target) : lead(target)} ${freshnessOf([res.meta], timeZone)}`} target={target} />;
-  if (view === "page") {
-    const pages = linkedPageRows(res.data.items).map((p) => ({
-      url: p.url,
-      referringDomains: p.referringDomains,
-      dofollow: p.dofollow,
-      topDomains: p.topDomains.map((d) => d.domain).join(", "),
-      anchors: p.anchors.join(" · "),
-    }));
-    return (
-      <>
-        {header}
-        <div className="mt-6">
-          <DataTable
-            filename={`linked-pages-${target}`}
-            rows={pages}
-            initialSort={{ key: "referringDomains", desc: true }}
-            toolbar={toolbar}
-            columns={columnsWithData(
-              [
-                { key: "url", label: "Page linked to", format: "url" },
-                { key: "referringDomains", label: "Linking domains", format: "number" },
-                { key: "dofollow", label: "Followed", format: "number" },
-                { key: "topDomains", label: "Strongest linking domains", sortable: false },
-                { key: "anchors", label: "Link text", sortable: false },
-              ],
-              pages,
-            )}
-          />
-        </div>
-        <p className="mt-2 text-xs text-muted">
-          {formatNumber(pages.length)} pages, from the {formatNumber(res.data.items.length)} strongest of {formatNumber(res.data.total)} linking domains, one link from each.
-        </p>
-        <CostNote metas={[res.meta]} ttl="7 days" />
-      </>
-    );
-  }
+  const header = <BacklinksHeader title={TITLE} description={LEAD} status={[who, statusPart(freshnessOf([res.meta], timeZone)), "Kept 7 days"]} target={target} />;
   const rows = res.data.items.map((l) => ({
     source: l.url_from,
     title: l.page_from_title,
@@ -178,37 +148,47 @@ async function Links({
   return (
     <>
       {header}
-      <Briefing sentence={linksSentence(status, res.data.total, res.data.items)}>
-        {linksFigures(status, res.data.total, res.data.items).map((f) => (
-          <FigureView key={f.id} data={f} />
-        ))}
-      </Briefing>
-      <div className="mt-6">
-        <DataTable
-          filename={`backlinks-${target}`}
-          rows={rows}
-          initialSort={{ key: "sourceRank", desc: true }}
-          toolbar={toolbar}
-          columns={columnsWithData(
-            [
-              { key: "source", label: "Source page", format: "url" },
-              { key: "sourceRank", label: "Domain strength", format: "number" },
-              { key: "pageRank", label: "Link strength", format: "number" },
-              { key: "anchor", label: "Link text" },
-              { key: "target", label: "Links to", format: "url" },
-              { key: "rel", label: "Link attributes" },
-              { key: "spamScore", label: "Spam score", format: "number" },
-              { key: "flag", label: "Status", format: "badge", sortable: false },
-              { key: "firstSeen", label: "First seen", format: "date" },
-              { key: "lastSeen", label: "Last seen", format: "date" },
-            ],
-            rows,
-          )}
-        />
-      </div>
-      <p className="mt-2 text-xs text-muted">
-        Showing {formatNumber(rows.length)} of {formatNumber(res.data.total)} (top {LIST_LIMIT} by source strength, a score out of 1,000).
-      </p>
+      {rows.length === 0 ? (
+        <>
+          <div className="mb-3">{toolbar}</div>
+          <EmptyState title="No links match" description={`The link index has no ${status === "live" ? "" : `${status} `}links to ${target}${follow === "dofollow" ? " that are followed" : ""}. Try another filter above.`} />
+        </>
+      ) : (
+        <>
+          <Briefing sentence={linksSentence(status, res.data.total, res.data.items)}>
+            {linksFigures(status, res.data.total, res.data.items).map((f) => (
+              <FigureView key={f.id} data={f} />
+            ))}
+          </Briefing>
+          <div className="mt-6">
+            <DataTable
+              filename={`backlinks-${target}`}
+              rows={rows}
+              initialSort={{ key: "sourceRank", desc: true }}
+              toolbar={toolbar}
+              columns={columnsWithData(
+                [
+                  { key: "source", label: "Source page", format: "url" },
+                  { key: "sourceRank", label: "Domain strength", format: "number", help: DOMAIN_STRENGTH_HELP },
+                  // A different score from Domain strength: this one is the link's own, so it keeps its own name.
+                  { key: "pageRank", label: "Link strength", format: "number", help: "The link index's score for this one link, out of 1,000. Domain strength is the score of the whole site it comes from." },
+                  { key: "anchor", label: "Link text" },
+                  { key: "target", label: "Links to", format: "url" },
+                  { key: "rel", label: "Link attributes" },
+                  { key: "spamScore", label: "Spam score", format: "number" },
+                  { key: "flag", label: "Status", format: "badge", sortable: false },
+                  { key: "firstSeen", label: "First seen", format: "date" },
+                  { key: "lastSeen", label: "Last seen", format: "date" },
+                ],
+                rows,
+              )}
+            />
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            Showing {formatNumber(rows.length)} of {formatNumber(res.data.total)} (top {LIST_LIMIT} by link strength).
+          </p>
+        </>
+      )}
       <CostNote metas={[res.meta]} ttl="7 days" />
     </>
   );

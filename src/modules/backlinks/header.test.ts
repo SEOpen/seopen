@@ -81,9 +81,14 @@ describe("RunNeeded", () => {
     expect(html).not.toContain("Load (");
   });
 
-  it("is on while the workspace can spend, as a link with nothing loaded and a form with stored numbers", async () => {
+  it("is on while the workspace can spend, as a form either way: one press with nothing loaded, a question with stored numbers", async () => {
     const first = await render();
-    expect(first).toContain('href="/backlinks?q=example.com&amp;run=1"');
+    // No link carries run, so nothing can prefetch the paid call.
+    expect(first).not.toContain("run=1");
+    expect(first).not.toContain("<a ");
+    expect(first).toContain('<form action="/backlinks" method="get">');
+    expect(first).toContain('<input type="hidden" name="q" value="example.com"/><input type="hidden" name="run" value="1"/>');
+    expect(first).toMatch(/<button[^>]*type="submit"[^>]*>Run \(/);
     expect(first).not.toMatch(/\bdisabled=""/);
     const rest = await render("Domain endings");
     expect(rest).toContain('<input type="hidden" name="run" value="1"/>');

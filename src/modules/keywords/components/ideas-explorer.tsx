@@ -94,7 +94,7 @@ export function IdeasExplorer({
       <aside className="panel flex max-h-64 flex-col overflow-hidden @3xl/main:max-h-[44rem]">
         <div className="border-b border-line-soft px-3 py-2">
           <div className="text-xs font-medium">Word groups</div>
-          <p className="mt-0.5 text-xs text-muted">Click to include. Alt-click to exclude.</p>
+          <p className="mt-0.5 text-xs text-muted">Press a word to keep only keywords with it. Press its minus to leave them out.</p>
           <Input value={groupQuery} onChange={(e) => setGroupQuery(e.target.value)} placeholder="Find a word…" className="mt-2 h-7 text-xs" aria-label="Find a word group" />
         </div>
         <ul className="flex-1 overflow-y-auto py-1 text-sm">
@@ -102,19 +102,35 @@ export function IdeasExplorer({
             const inc = include.includes(g.word);
             const exc = exclude.includes(g.word);
             return (
-              <li key={g.word}>
+              <li key={g.word} className="flex items-stretch">
                 <button
                   type="button"
+                  aria-pressed={inc}
+                  // A modifier-click still excludes, as it always has. The minus beside it is the way that shows.
                   onClick={(e) => toggleGroup(g.word, e.altKey || e.metaKey || e.ctrlKey)}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 px-3 py-1 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+                    "flex min-w-0 flex-1 items-center justify-between gap-2 py-1 pr-1 pl-3 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
                     inc && "bg-accent-subtle text-accent",
                     exc && "text-bad line-through",
                   )}
-                  title={`${g.count} keywords · ${formatNumber(g.volume)} searches`}
                 >
                   <span className="truncate">{g.word}</span>
-                  <span className="data text-muted">{g.count}</span>
+                  <span className="data shrink-0 text-muted">
+                    {g.count}
+                    <span className="sr-only">
+                      {" "}
+                      keywords, {formatNumber(g.volume)} searches a month
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={exc}
+                  aria-label={exc ? `Stop excluding ${g.word}` : `Exclude ${g.word}`}
+                  onClick={() => toggleGroup(g.word, true)}
+                  className={cn("flex w-8 shrink-0 items-center justify-center text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent", exc && "text-bad")}
+                >
+                  <Minus aria-hidden className="size-3.5" strokeWidth={1.5} />
                 </button>
               </li>
             );

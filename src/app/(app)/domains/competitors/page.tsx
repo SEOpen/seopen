@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { ApiError } from "@/components/api-error";
 import { PageHeader } from "@/components/ui/page-header";
@@ -9,9 +10,10 @@ import { locationName } from "@/lib/dataforseo/locations";
 import { formatNumber } from "@/lib/format";
 import { listCompetitors } from "@/lib/projects";
 import { competitorsFigures, competitorsSentence } from "@/modules/domains/brief";
-import { DomainBriefing, DomainSource } from "@/modules/domains/components/brief-view";
+import { DomainBriefing, DomainStatus } from "@/modules/domains/components/brief-view";
 import { CompetitorsTable } from "@/modules/domains/components/competitors-table";
 import { DomainEmpty } from "@/modules/domains/components/domain-empty";
+import { DomainStart } from "@/modules/domains/components/domain-start";
 import { domainContext, domainTabs, holdToQuote, lookupOf, type DomainContext } from "@/modules/domains/context";
 import { COMPETITORS_LIMIT, competitorsSpec, priceQuote, rankOverviewSpec } from "@/modules/domains/requests";
 import { competitorRows } from "@/modules/domains/transform";
@@ -20,7 +22,14 @@ import { ResearchForm, RunPrompt } from "@/modules/keywords/components/research-
 import { loadOnce, peek, settle } from "@/modules/keywords/dfs";
 import { href } from "@/modules/keywords/market";
 
-export const metadata = { title: "Organic competitors" };
+export const metadata = { title: "Similar sites" };
+
+// What the lookup puts on this page, for the start of it.
+const SHOWS = [
+  `Up to ${COMPETITORS_LIMIT} sites that rank for the same keywords as the domain, most keywords in common first. Very large sites are left out.`,
+  "How many keywords each has in common with it, its average position, and its own keywords and traffic.",
+  "A button to add a site to your project's competitors, and a link to compare keywords with it.",
+];
 
 const loadCompetitors = (c: DomainContext) => loadOnce<CompetitorsResult>(competitorsSpec(c.q, c.m), { run: c.run, workspaceId: c.workspaceId, projectId: c.project?.id });
 
@@ -36,24 +45,27 @@ export default async function CompetitorsPage({ searchParams }: PageProps<"/doma
 
   return (
     <>
-      <PageHeader
-        title="Domain research"
-        description={c.q ? <DomainSource text={`Domains that compete with ${c.q} for the same Google keywords in ${location}.`} loads={() => [loadCompetitors(c)]} /> : `Domains that compete with a domain for the same Google keywords in ${location}.`}
-        actions={c.q && !c.free ? form : undefined}
-      />
+      <PageHeader title="Similar sites" description="Sites that rank on Google for the same keywords as a domain: the way to find competitors you did not know you had." actions={c.q && !c.free ? form : undefined} />
       <ModuleTabs tabs={domainTabs(c.q, c.m.locationCode)} />
+      <DomainStatus items={[c.q, location, "Kept 7 days"]} loads={c.q ? () => [loadCompetitors(c)] : undefined} />
       {/* Free has no research credits: it's told what Starter adds instead of offered a lookup it would refuse. */}
       {c.free && (!c.q || cost > 0) ? (
         <PlanFeature module="domains" />
       ) : !c.q ? (
-        <DomainEmpty invalid={c.invalid} title="Pick a domain" description="Enter a domain to find its organic competitors." action={form} />
+        <>
+          <DomainEmpty invalid={c.invalid} title="Pick a domain" description="Enter a domain to find the sites that rank for the same keywords. The price is on the button, and nothing is spent until you press it." action={form} />
+          <DomainStart c={c} path="/domains/competitors" shows={SHOWS} />
+        </>
       ) : cost > 0 && !c.run ? (
-        <RunPrompt
-          title={`Look up the competitors of ${c.q}`}
-          description={`Top ${COMPETITORS_LIMIT} by common keywords (very large sites excluded), saved for 7 days.`}
-          href={href("/domains/competitors", { q: c.q, loc: c.m.locationCode, run: 1 })}
-          costUsd={cost} ceiling refused={c.refused}
-        />
+        <>
+          <RunPrompt
+            title={`Look up the sites similar to ${c.q}`}
+            description={`Top ${COMPETITORS_LIMIT} by common keywords, very large sites left out. You pay per row returned.`}
+            href={href("/domains/competitors", { q: c.q, loc: c.m.locationCode, run: 1 })}
+            costUsd={cost} ceiling refused={c.refused}
+          />
+          <DomainStart c={c} path="/domains/competitors" shows={SHOWS} />
+        </>
       ) : (
         <Suspense fallback={<PageSkeleton header={false} />}>
           <Competitors c={c} />
@@ -78,7 +90,19 @@ async function Competitors({ c }: { c: DomainContext }) {
   return (
     <>
       <DomainBriefing sentence={competitorsSentence(c.q, rows)} figures={competitorsFigures(rows, total, href("/domains", { q: c.q, loc: c.m.locationCode }))} />
-      <Section title="Organic competitors" description={`${formatNumber(rows.length)} of ${formatNumber(total)} competitors. Overlap is the share of ${c.q}'s keywords the competitor also ranks for.`}>
+      <Section title="Similar sites" description={`${formatNumber(rows.length)} of ${formatNumber(total)} sites. Overlap is the share of ${c.q}'s keywords the other site also ranks for.`}>
+        {/* Finding a site here and keeping it are two steps: the list it is kept on, and what was written about it, live under Competitors. */}
+        <p className="mb-3 text-sm text-secondary">
+          {c.isProject ? "Add to project puts a site on your competitor list. " : "A site is added to your competitor list from your own domain's results. "}
+          <Link href="/competitors" className="text-accent underline-offset-3 hover:underline">
+            Your competitors
+          </Link>{" "}
+          holds that list, and{" "}
+          <Link href="/competitors/teardowns" className="text-accent underline-offset-3 hover:underline">
+            Teardowns
+          </Link>{" "}
+          holds what an agent wrote about each one.
+        </p>
         <CompetitorsTable
           rows={rows}
           target={c.q}

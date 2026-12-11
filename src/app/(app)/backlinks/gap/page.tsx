@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { ApiError } from "@/components/api-error";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
@@ -16,8 +16,9 @@ import { projectScope } from "@/lib/workspace";
 import { currentTimeZone } from "@/lib/workspace/current";
 import { GAP_LIMIT, getCompetitorGap, isPending, pendingUsd } from "@/modules/backlinks/api";
 import { freshnessOf, gapFigures, gapHiddenNote, gapSentence } from "@/modules/backlinks/brief";
-import { BacklinksHeader, BacklinksInvalid, CostNote, onFreePlan, param, resolveTarget, RunNeeded, spendRefusal, wantsRun } from "@/modules/backlinks/header";
-import { columnsWithData, ELEVATED_SPAM, estimateCostUsd, mergeGap, prepareGap } from "@/modules/backlinks/logic";
+import { BacklinksHeader, BacklinksInvalid, CostNote, onFreePlan, param, resolveTarget, RunNeeded, spendRefusal, statusPart, targetLabel, wantsRun } from "@/modules/backlinks/header";
+import { columnsWithData, DOMAIN_STRENGTH_HELP, ELEVATED_SPAM, estimateCostUsd, mergeGap, prepareGap } from "@/modules/backlinks/logic";
+import { CompetitorSource } from "@/modules/domains/components/competitor-source";
 import { isHostname } from "@/modules/domains/transform";
 import { LookupButton } from "@/modules/keywords/components/lookup-button";
 import { maxCostLabel } from "@/modules/keywords/format";
@@ -30,14 +31,17 @@ const MAX_COMPETITORS = 5;
 /** The Note on a row `isBroadLinker` marks: why it sits after the rest. */
 const BROAD_NOTE = "Links to every competitor";
 
-const lead = (target: string) => `Domains that link to competitors but not to ${target}: outreach prospects.`;
+const TITLE = "Link gap";
+const LEAD = "Domains that link to your competitors but not to this domain: the sites worth asking for a link.";
 
 export default async function GapPage({ searchParams }: PageProps<"/backlinks/gap">) {
   const sp = await searchParams;
   const { target, invalid, project, isProjectDomain, workspaceId } = await resolveTarget(sp.q);
-  if (invalid) return <BacklinksInvalid invalid={invalid} />;
+  if (invalid) return <BacklinksInvalid invalid={invalid} title={TITLE} description={LEAD} />;
   if (!target) return <NoProject />;
   const vsParam = param(sp.vs);
+  // With nothing typed, the project's own list stands in. It comes back in alphabetical order, and a comparison takes five.
+  const fromList = !vsParam && isProjectDomain;
   const listed = vsParam ? vsParam.split(/[\s,]+/).map(normalizeDomain) : isProjectDomain ? await listCompetitors(projectScope(project!)) : [];
   // The form spends as it submits, so a typed word or a repeat never reaches a lookup.
   const competitors = [...new Set(listed)].filter((d) => isHostname(d) && d !== target).slice(0, MAX_COMPETITORS);
@@ -47,21 +51,21 @@ export default async function GapPage({ searchParams }: PageProps<"/backlinks/ga
     if (await onFreePlan()) {
       return (
         <>
-          <BacklinksHeader description={lead(target)} target={target} />
+          <BacklinksHeader title={TITLE} description={LEAD} status={[targetLabel(target, isProjectDomain)]} target={target} />
           <PlanFeature module="backlinks" />
         </>
       );
     }
     return (
       <>
-        <BacklinksHeader description={lead(target)} target={target} />
+        <BacklinksHeader title={TITLE} description={LEAD} status={[targetLabel(target, isProjectDomain)]} target={target} />
         <EmptyState
           title="No competitors to compare"
-          description="Add competitors to your project, or type some domains below."
+          description="A comparison lists the domains that link to your competitors and not to you. Add competitors to your project's list, or type some domains below to use them once."
           action={
             project ? (
-              <ButtonLink href={`/projects/${project.id}/settings`} prefetch={false} variant="secondary">
-                Edit project competitors
+              <ButtonLink href="/competitors" variant="secondary">
+                Add competitors
               </ButtonLink>
             ) : undefined
           }
@@ -75,12 +79,12 @@ export default async function GapPage({ searchParams }: PageProps<"/backlinks/ga
     <Suspense
       fallback={
         <>
-          <BacklinksHeader description={lead(target)} target={target} loading />
-          <PageSkeleton header={false} label="Loading the link gap" />
+          <BacklinksHeader title={TITLE} description={LEAD} status={[target]} target={target} loading />
+          <PageSkeleton header={false} shape="report" label="Loading the link gap" />
         </>
       }
     >
-      <Gap target={target} competitors={competitors} vs={vsParam} workspaceId={workspaceId} projectId={isProjectDomain ? project!.id : null} run={!(await onFreePlan()) && (await wantsRun(sp.run))} />
+      <Gap target={target} competitors={competitors} vs={vsParam} source={<CompetitorSource fromList={fromList} listed={listed.length} max={MAX_COMPETITORS} />} workspaceId={workspaceId} projectId={isProjectDomain ? project!.id : null} run={!(await onFreePlan()) && (await wantsRun(sp.run))} />
     </Suspense>
   );
 }
@@ -128,7 +132,8 @@ function CompareForm({
   );
 }
 
-async function Gap({ target, competitors, vs, workspaceId, projectId, run }: { target: string; competitors: string[]; vs: string | undefined; workspaceId: number; projectId: number | null; run: boolean }) {
+async function Gap({ target, competitors, vs, source, workspaceId, projectId, run }: { target: string; competitors: string[]; vs: string | undefined; source?: ReactNode; workspaceId: number; projectId: number | null; run: boolean }) {
+  const who = targetLabel(target, projectId != null);
   const [refused, free] = await Promise.all([spendRefusal(), onFreePlan()]);
   // The form spends as it submits, so Free doesn't get it.
   const compareForm = (costUsd: number) => (free ? null : <CompareForm target={target} competitors={competitors} costUsd={costUsd} projectList={projectId != null} refused={refused} />);
@@ -138,7 +143,8 @@ async function Gap({ target, competitors, vs, workspaceId, projectId, run }: { t
   } catch (e) {
     return (
       <>
-        <BacklinksHeader description={lead(target)} target={target} />
+        <BacklinksHeader title={TITLE} description={LEAD} status={[who]} target={target} />
+        {source}
         <ApiError error={e} />
         {compareForm(estimateCostUsd(GAP_LIMIT) * competitors.length)}
       </>
@@ -148,7 +154,8 @@ async function Gap({ target, competitors, vs, workspaceId, projectId, run }: { t
   if (missing.length) {
     return (
       <>
-        <BacklinksHeader description={`${lead(target)} Not loaded yet.`} target={target} />
+        <BacklinksHeader title={TITLE} description={LEAD} status={[who, "Not loaded yet", "Kept 7 days once loaded"]} target={target} />
+        {source}
         <RunNeeded what={`The link gap against ${missing.join(", ")}`} target={target} costUsd={pendingUsd(fetched)} basePath="/backlinks/gap" params={{ q: target, vs }} ttl="7 days" />
         {compareForm(pendingUsd(fetched))}
       </>
@@ -163,36 +170,45 @@ async function Gap({ target, competitors, vs, workspaceId, projectId, run }: { t
 
   return (
     <>
-      <BacklinksHeader description={`${lead(target)} ${freshnessOf(results.map((r) => r.meta), timeZone)}`} target={target} />
+      <BacklinksHeader title={TITLE} description={LEAD} status={[who, statusPart(freshnessOf(results.map((r) => r.meta), timeZone)), "Kept 7 days"]} target={target} />
+      {source}
       <Briefing sentence={gapSentence(rows, competitors, target)}>
         {gapFigures(rows, competitors, GAP_LIMIT).map((f) => (
           <FigureView key={f.id} data={f} />
         ))}
       </Briefing>
-      <div className="mt-6">
-        <DataTable
-          filename={`link-gap-${target}`}
-          // No initial sort: the rows come in prepareGap's order, which sorting by Links to would undo.
-          rows={rows as unknown as Record<string, unknown>[]}
-          columns={columnsWithData(
-            [
-              { key: "domain", label: "Domain", format: "link", href: "/backlinks?q={domain}" },
-              { key: "note", label: "Note", format: "badge", sortable: false },
-              { key: "competitorCount", label: "Links to", format: "number" },
-              { key: "competitors", label: "Competitors" },
-              { key: "rank", label: "Link strength", format: "number" },
-              { key: "backlinks", label: "Backlinks to them", format: "number" },
-              { key: "spamScore", label: "Spam score", format: "number" },
-              { key: "firstSeen", label: "First seen", format: "date" },
-            ],
-            rows as unknown as Record<string, unknown>[],
-          )}
-        />
-      </div>
-      <p className="mt-2 text-xs text-muted">
-        {formatNumber(rows.length)} prospects from the top {GAP_LIMIT} referring domains of each competitor. Domains linking to more competitors are listed first,
-        {rows.some((r) => r.broadLinker) ? " sites that link to every competitor after them," : ""} and those with a spam score of {ELEVATED_SPAM} or more last.
-      </p>
+      {rows.length === 0 ? (
+        <div className="mt-6">
+          <EmptyState title="No prospects found" description={`Every domain among the top ${GAP_LIMIT} that link to each competitor either links to ${target} too or is left out below. Try other competitors in the form under this.`} />
+        </div>
+      ) : (
+        <>
+          <div className="mt-6">
+            <DataTable
+              filename={`link-gap-${target}`}
+              // No initial sort: the rows come in prepareGap's order, which sorting by Links to would undo.
+              rows={rows as unknown as Record<string, unknown>[]}
+              columns={columnsWithData(
+                [
+                  { key: "domain", label: "Domain", format: "link", href: "/backlinks?q={domain}" },
+                  { key: "note", label: "Note", format: "badge", sortable: false },
+                  { key: "competitorCount", label: "Links to", format: "number" },
+                  { key: "competitors", label: "Competitors" },
+                  { key: "rank", label: "Domain strength", format: "number", help: DOMAIN_STRENGTH_HELP },
+                  { key: "backlinks", label: "Backlinks to them", format: "number" },
+                  { key: "spamScore", label: "Spam score", format: "number" },
+                  { key: "firstSeen", label: "First seen", format: "date" },
+                ],
+                rows as unknown as Record<string, unknown>[],
+              )}
+            />
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            {formatNumber(rows.length)} prospects from the top {GAP_LIMIT} referring domains of each competitor. Domains linking to more competitors are listed first,
+            {rows.some((r) => r.broadLinker) ? " sites that link to every competitor after them," : ""} and those with a spam score of {ELEVATED_SPAM} or more last.
+          </p>
+        </>
+      )}
       {hidden && <p className="mt-1 text-xs text-muted">{hidden}</p>}
       <CostNote metas={results.map((r) => r.meta)} ttl="7 days" />
       {compareForm(0)}
