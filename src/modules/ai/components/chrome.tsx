@@ -2,6 +2,8 @@ import { CheckFailureCallout } from "@/components/ui/check-failure-callout";
 import { moduleTabs } from "@/components/shell/nav-model";
 import { RunPanel } from "@/components/ui/run-panel";
 import { StatusLine } from "@/components/ui/status-line";
+import { PageHeader } from "@/components/ui/page-header";
+import { PlanFeature } from "@/components/ui/plan-feature";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { checkGate } from "@/lib/billing/check-gate";
 import { isFree, isInternal, showsDollarCosts } from "@/lib/billing/gates";
@@ -12,9 +14,30 @@ import type { ProjectScope } from "@/lib/workspace";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
 import { aiRuns } from "../activity";
 import { AI_NOT_ON_FREE } from "../brief";
-import { activeRun, latestAnswerAt, listRuns } from "../data";
+import { activeRun, latestAnswerAt, listPrompts, listRuns } from "../data";
 import { aiFailure, aiRunAgain, aiRunLabel } from "../failure";
 import { PLATFORMS } from "../platforms";
+
+/**
+ * Whether the plan panel stands in for an AI visibility page: the plan asks no AI questions and nothing
+ * is tracked, so the page would be empty with no reason given. The same rule as the Overview's. Never
+ * on a copy without plans.
+ */
+export async function aiNeedsPlan(scope: ProjectScope): Promise<boolean> {
+  const [ws, prompts] = await Promise.all([currentWorkspace(), listPrompts(scope)]);
+  return isFree(ws) && !prompts.length;
+}
+
+/** An AI visibility page on a plan that doesn't include it: its own title and tabs, then what the paid plan adds. */
+export function AiLocked({ title, description }: { title: string; description: string }) {
+  return (
+    <>
+      <PageHeader title={title} description={description} />
+      <AiTabs />
+      <PlanFeature module="ai" />
+    </>
+  );
+}
 
 export function AiTabs() {
   return (

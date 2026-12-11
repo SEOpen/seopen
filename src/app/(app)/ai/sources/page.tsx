@@ -12,7 +12,7 @@ import { formatNumber } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
 import { sourcesFigures, sourcesSentence } from "@/modules/ai/brief";
-import { AiStatusLine, AiTabs, RunStatus } from "@/modules/ai/components/chrome";
+import { AiLocked, aiNeedsPlan, AiStatusLine, AiTabs, RunStatus } from "@/modules/ai/components/chrome";
 import { getSources } from "@/modules/ai/data";
 import { platformLabel } from "@/modules/ai/platforms";
 import { OWNERSHIP_LABEL, type Ownership } from "@/modules/ai/sources";
@@ -25,6 +25,7 @@ const PLURAL: Record<Ownership, string> = { yours: "Yours", competitor: "Competi
 export default async function AiSourcesPage({ searchParams }: PageProps<"/ai/sources">) {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
+  if (await aiNeedsPlan(projectScope(project))) return <AiLocked title="Sources AI cites" description="The sites and pages AI answers link to for your tracked prompts." />;
   const raw = (await searchParams).owner;
   const owner = OWNERS.find((o) => o === raw) ?? null;
   const { answers, domains, urls } = await getSources(project);

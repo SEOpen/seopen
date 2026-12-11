@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
-import { ButtonLink } from "@/components/ui/button";
+import { ButtonLink, buttonVariants } from "@/components/ui/button";
+import { FoldedForm } from "@/components/ui/folded-form";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
@@ -90,11 +91,11 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
         actions={
           <>
             {active > 0 && <RangePicker path="/rank" range={range} params={{ ...filterParams, ...placeQuery }} />}
-            {/* The form is the last block of the page, so the header says where it is. With nothing tracked it is already at the top. */}
+            {/* Opens the form folded above the table. A plain anchor, so the browser's hashchange opens it. With nothing tracked the form is already open. */}
             {active > 0 && !free && (
-              <ButtonLink href="#add-keywords" variant="ghost">
+              <a href="#add-keywords" className={buttonVariants({ variant: "ghost" })}>
                 Add keywords
-              </ButtonLink>
+              </a>
             )}
             <CheckNowButtons project={project} state={state} />
           </>
@@ -160,6 +161,12 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
           )}
           {placeNotes}
 
+          {/* Folded above the table, where the header's Add keywords points, so the numbers stay first. Free keeps its plan card under the table. */}
+          {!free && (
+            <FoldedForm id="add-keywords" title="Add keywords" description={addKeywordsHint(showCost, project.cityCode != null)} className="panel mt-6 mb-4">
+              <AddKeywordsForm projectId={project.id} lists={lists} />
+            </FoldedForm>
+          )}
           <Filters o={o} range={range} filters={filterParams} place={placeQuery.place} clearHref={clearHref} />
           {briefing === "results" && filterCount > 0 && (
             <p className="mb-2 text-xs text-muted">
@@ -178,10 +185,11 @@ export default async function RankPage({ searchParams }: PageProps<"/rank">) {
             </Section>
           )}
 
-          {/* Configuration last. The header's Add keywords lands here. */}
-          <div id="add-keywords" className="mt-8 max-w-2xl scroll-mt-6">
-            {free ? <PlanFeatureCard title="Add keywords" module="rank" /> : <AddKeywords projectId={project.id} lists={lists} showCost={showCost} city={project.cityCode != null} />}
-          </div>
+          {free && (
+            <div className="mt-8 max-w-2xl">
+              <PlanFeatureCard title="Add keywords" module="rank" />
+            </div>
+          )}
         </>
       )}
     </>
@@ -319,10 +327,13 @@ function Filters({ o, range, filters, place, clearHref }: { o: Overview; range: 
   );
 }
 
+/** What the add form takes, said beside its name. */
+const addKeywordsHint = (showCost: boolean, city: boolean) => `One per line or comma separated, or pick a saved list from Keyword research. Volumes load in the background${showCost ? ` (${volumeCostNote(city)})` : ""}.`;
+
 function AddKeywords({ projectId, lists, showCost, city }: { projectId: number; lists: SavedList[]; showCost: boolean; city: boolean }) {
   return (
     <Card>
-      <CardHeader title="Add keywords" description={`One per line or comma separated, or pick a saved list from Keyword research. Volumes load in the background${showCost ? ` (${volumeCostNote(city)})` : ""}.`} />
+      <CardHeader title="Add keywords" description={addKeywordsHint(showCost, city)} />
       <CardBody>
         <AddKeywordsForm projectId={projectId} lists={lists} />
       </CardBody>

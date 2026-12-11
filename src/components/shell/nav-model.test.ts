@@ -387,6 +387,10 @@ describe("breadcrumbs", () => {
   it("is empty on All projects, the account's pages and another project's address", () => {
     for (const page of ["/", "/settings", "/billing", "/agents", "/projects/new", "/projects/9/settings", "/rankings"]) expect(breadcrumbs(page, project), page).toEqual([]);
   });
+  it("leads a detail page back through the list it belongs to, though its address isn't under it", () => {
+    expect(breadcrumbs("/gsc/query", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Search Console", href: "/gsc" }, { label: "Queries", href: "/gsc/queries" }]);
+    expect(breadcrumbs("/gsc/page", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Search Console", href: "/gsc" }, { label: "Pages", href: "/gsc/pages" }]);
+  });
   it("still names the module before the project is known", () => {
     expect(breadcrumbs("/rank/pages", null)).toEqual([{ label: "Rankings", href: "/rank" }, { label: "Pages" }]);
     expect(breadcrumbs("/rank", null)).toEqual([]);

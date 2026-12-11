@@ -1,6 +1,7 @@
 import { NoProject } from "@/components/require-project";
 import { ActionForm } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
+import { ButtonLink } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Figure, FigureStrip } from "@/components/ui/figure";
@@ -10,6 +11,7 @@ import { Section } from "@/components/ui/section";
 import { StatusLine } from "@/components/ui/status-line";
 import { isInternal, showsDollarCosts } from "@/lib/billing/gates";
 import { spendState } from "@/lib/billing/spend";
+import { lighthouseRefusal, loadBillingWorkspace } from "@/lib/billing/workspace";
 import { plainLighthouseFailure } from "@/lib/dataforseo/failure-copy";
 import { formatDateTimeZoned } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
@@ -21,6 +23,7 @@ import { AuditTabs } from "@/modules/audit/components/bits";
 import { CrawlRun } from "@/modules/audit/components/crawl-run";
 import { LighthouseButton } from "@/modules/audit/components/lighthouse-button";
 import { latestLighthouse } from "@/modules/audit/queries";
+import { rules } from "@/plan-policy/rules";
 
 export const metadata = { title: "Homepage speed" };
 
@@ -36,9 +39,11 @@ export default async function SpeedPage() {
   const scope = projectScope(project);
   const [ws, spend, timeZone, lighthouse] = await Promise.all([currentWorkspace(), spendState(project.workspaceId), currentTimeZone(), latestLighthouse(scope)]);
   const runs = readLighthouse(lighthouse);
+  // The plan's answer first, as the action gives it: a plan without Lighthouse says so here, not after a press.
+  const planRefusal = lighthouseRefusal(await loadBillingWorkspace(project.workspaceId));
   const run = (
     <ActionForm action={startLighthouse} align="end">
-      <LighthouseButton queued={lighthouse?.status === "queued"} showCost={showsDollarCosts(ws)} refused={spend.refusal?.message} />
+      <LighthouseButton queued={lighthouse?.status === "queued"} showCost={showsDollarCosts(ws)} refused={planRefusal?.message ?? spend.refusal?.message} />
     </ActionForm>
   );
 
@@ -51,7 +56,14 @@ export default async function SpeedPage() {
       <RunPanel runs={runs} now={new Date()} seconds={8} />
       <CrawlRun scope={scope} />
 
-      {!lighthouse && (
+      {!lighthouse && planRefusal && (
+        <EmptyState
+          title="Homepage speed tests aren't on this plan"
+          description={planRefusal.message}
+          action={rules.plansHref ? <ButtonLink href={rules.plansHref}>See plans</ButtonLink> : undefined}
+        />
+      )}
+      {!lighthouse && !planRefusal && (
         <EmptyState
           title="No Lighthouse test yet"
           description="A test loads the homepage once on a desktop and scores it from 0 to 100 for performance, accessibility, best practices and SEO, with how long the main content took to show. It takes up to 2 minutes."

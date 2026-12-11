@@ -77,6 +77,12 @@ export function resolveCurrentId(ids: readonly number[], candidates: { path: str
 export interface NavTab {
   href: string;
   label: string;
+  /**
+   * Pages that belong to this tab though their address isn't under it: a list's detail page that
+   * takes its subject in the query (`/gsc/query?q=` under Queries). The tab is lit on them and the
+   * breadcrumb leads back through it.
+   */
+  also?: readonly string[];
 }
 
 interface NavModule {
@@ -194,8 +200,8 @@ const GROUPS: readonly { label: string; modules: readonly NavModule[] }[] = [
         module: "google",
         tabs: [
           { href: "/gsc", label: "Performance" },
-          { href: "/gsc/queries", label: "Queries" },
-          { href: "/gsc/pages", label: "Pages" },
+          { href: "/gsc/queries", label: "Queries", also: ["/gsc/query"] },
+          { href: "/gsc/pages", label: "Pages", also: ["/gsc/page"] },
           { href: "/gsc/opportunities", label: "Opportunities" },
           { href: "/gsc/countries-devices", label: "Countries & devices" },
         ],
@@ -356,7 +362,7 @@ export function breadcrumbs(pathname: string, project: { id: number; name: strin
   const trail: Crumb[] = [];
   if (!m.noProject && project) trail.push({ label: project.name, href: `/projects/${project.id}` });
   // The tab the page is, or is under. The first tab is the row's own page, so it adds nothing.
-  const tab = (m.tabs ?? []).filter((t) => t.href !== m.href && under(t.href, pathname)).sort((a, b) => b.href.length - a.href.length)[0];
+  const tab = (m.tabs ?? []).filter((t) => t.href !== m.href && (under(t.href, pathname) || (t.also ?? []).some((a) => under(a, pathname)))).sort((a, b) => b.href.length - a.href.length)[0];
   trail.push(pathname === m.href ? { label: m.label } : { label: m.label, href: m.href });
   if (tab) trail.push(pathname === tab.href ? { label: tab.label } : { label: tab.label, href: tab.href });
   // A row with no project and no tab under it is only its own title again.

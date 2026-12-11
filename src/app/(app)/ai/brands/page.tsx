@@ -16,7 +16,7 @@ import { formatNumber } from "@/lib/format";
 import { ActionForm } from "@/components/ui/action-form";
 import { addAlias, addSuggestedCompetitor, removeAlias } from "@/modules/ai/actions";
 import { brandsFigures, brandsSentence } from "@/modules/ai/brief";
-import { AiStatusLine, AiTabs, RunStatus } from "@/modules/ai/components/chrome";
+import { AiLocked, aiNeedsPlan, AiStatusLine, AiTabs, RunStatus } from "@/modules/ai/components/chrome";
 import { getSuggestedCompetitors } from "@/modules/ai/data";
 import { loadBrands } from "@/modules/ai/run";
 
@@ -25,6 +25,7 @@ export const metadata = { title: "Brands in AI answers" };
 export default async function AiBrandsPage() {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
+  if (await aiNeedsPlan(projectScope(project))) return <AiLocked title="Brands in AI answers" description="The names SEOpen looks for in AI answers: your project and its competitors." />;
   const [brands, aliases] = await Promise.all([
     loadBrands(project),
     db.select().from(aiBrandAliases).where(inScope(aiBrandAliases, projectScope(project))).orderBy(asc(aiBrandAliases.alias)),

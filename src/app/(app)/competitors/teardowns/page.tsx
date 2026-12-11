@@ -4,13 +4,14 @@ import { ButtonLink } from "@/components/ui/button";
 import { Summary } from "@/components/ui/disclosure";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { PlanFeature } from "@/components/ui/plan-feature";
 import { Section } from "@/components/ui/section";
 import { StatusLine } from "@/components/ui/status-line";
 import { locationName } from "@/lib/dataforseo/locations";
 import { formatDate, formatNumber } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
-import { currentTimeZone } from "@/lib/workspace/current";
+import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
 import { CompetitorTabs } from "@/modules/domains/components/competitor-tabs";
 import { leadSentence } from "@/modules/domains/teardown-text";
 import { listTeardowns } from "@/modules/domains/teardowns";
@@ -41,7 +42,9 @@ function HowTo() {
 
 export default async function TeardownsPage() {
   const project = await getCurrentProject();
-  const [teardowns, timeZone] = await Promise.all([project ? listTeardowns(projectScope(project)) : [], currentTimeZone()]);
+  const [teardowns, timeZone, ws] = await Promise.all([project ? listTeardowns(projectScope(project)) : [], currentTimeZone(), currentWorkspace()]);
+  // A teardown buys its numbers with domain research, which this plan doesn't include. One saved before a downgrade still shows.
+  const needsPlan = !rules.planIncludes(ws, "domains") && !teardowns.length;
   // Market only earns a mention per row when the teardowns were measured in more than one.
   const markets = new Set(teardowns.map((t) => t.locationCode));
 
@@ -57,7 +60,9 @@ export default async function TeardownsPage() {
         }
       />
       <CompetitorTabs />
-      {!project ? (
+      {needsPlan ? (
+        <PlanFeature module="domains" />
+      ) : !project ? (
         <NoProject />
       ) : teardowns.length ? (
         <>

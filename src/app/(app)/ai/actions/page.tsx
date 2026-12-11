@@ -17,7 +17,7 @@ import { projectScope } from "@/lib/workspace";
 import { currentTimeZone } from "@/lib/workspace/current";
 import { ACTION_LABEL, ACTION_STATUSES, STATUS_LABEL, statusCounts, THREAD_RULE, type Action, type ActionStatus, type PromptActions } from "@/modules/ai/action-list";
 import { saveAiActionToList, setAiActionStatus } from "@/modules/ai/actions";
-import { AiStatusLine, AiTabs, RunStatus } from "@/modules/ai/components/chrome";
+import { AiLocked, aiNeedsPlan, AiStatusLine, AiTabs, RunStatus } from "@/modules/ai/components/chrome";
 import { getAiActions, listPrompts } from "@/modules/ai/data";
 import { platformLabel } from "@/modules/ai/platforms";
 
@@ -29,6 +29,7 @@ const answers = (n: number) => `${formatNumber(n)} answer${n === 1 ? "" : "s"}`;
 export default async function AiActionsPage({ searchParams }: PageProps<"/ai/actions">) {
   const project = await getCurrentProject();
   if (!project) return <NoProject />;
+  if (await aiNeedsPlan(projectScope(project))) return <AiLocked title="AI actions" description={`What to write and where to get mentioned, for each prompt whose answers don't name ${project.name}.`} />;
   const raw = (await searchParams).status;
   const status: ActionStatus | null = raw === "all" ? null : (ACTION_STATUSES.find((s) => s === raw) ?? "open");
   const [timeZone, prompts, view] = await Promise.all([currentTimeZone(), listPrompts(projectScope(project)), getAiActions(project)]);
