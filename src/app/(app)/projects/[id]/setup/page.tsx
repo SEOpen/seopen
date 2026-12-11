@@ -23,9 +23,9 @@ export default async function ProjectSetupPage({ params }: PageProps<"/projects/
 
   return (
     <>
-      {/* An archived project has no Overview to go back to, only its settings. */}
-      <BackLink href={project.archived ? `/projects/${project.id}/settings` : `/projects/${project.id}`}>{project.archived ? "Project settings" : `${project.name} overview`}</BackLink>
-      <PageHeader title="Guided setup" description={`Suggests what ${site} should track. You pick what to keep.`} />
+      {/* The breadcrumb covers a live project. An archived one has no trail and no Overview, only its settings. */}
+      {project.archived && <BackLink href={`/projects/${project.id}/settings`}>Project settings</BackLink>}
+      <PageHeader title="Guided setup" description={`Suggests competitors, keywords and AI prompts for ${site} to track, and you pick what to keep.`} />
       {state ? (
         <SetupWizard projectId={project.id} domain={project.domain} state={state} />
       ) : (

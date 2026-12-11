@@ -63,7 +63,7 @@ export default async function AdminUsersPage() {
     <>
       <PageHeader
         title="Users"
-        description="Everyone with an account, read live: how they sign in and when they were last seen. Who can open Admin is below the table."
+        description="Everyone with an account: how they sign in, when they were last seen and which workspace they belong to, with who can open Admin below the table."
         actions={
           <a href="#admins" className="rounded-sm text-sm text-muted underline-offset-4 hover:text-fg hover:underline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent">
             Admins

@@ -7,8 +7,10 @@ import { useTimeZone } from "@/components/time-zone";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Summary } from "@/components/ui/disclosure";
 import { Select, Textarea } from "@/components/ui/input";
 import { SpendConfirm } from "@/components/ui/spend-confirm";
+import { Steps } from "@/components/ui/steps";
 import { formatNumber, formatUsd } from "@/lib/format";
 import { zonedJobTime } from "@/lib/schedule";
 import { FindListingForm } from "@/modules/local/components/forms";
@@ -22,7 +24,7 @@ import type { Proposal, ProposedKeyword } from "../propose";
 const STEP_LABELS: Record<SetupStep, string> = {
   city: "City for Rankings",
   competitors: "Competitors",
-  keywords: "Rankings",
+  keywords: "Keywords to track",
   prompts: "AI visibility",
   rank: "Rankings check",
   ai: "AI visibility run",
@@ -41,6 +43,12 @@ const stepHref = (projectId: number): Record<SetupStep, string> => ({
 });
 
 type Checks = { rank: boolean; ai: boolean; audit: boolean };
+
+/** The wizard's three screens, in order: the answer a proposal is made from, the proposal as checklists, and what Apply did. */
+const PHASES = ["Describe the business", "Pick what to track", "Done"] as const;
+
+/** Rows a checklist shows before the rest fold away, so four lists can be read side by side. */
+const FOLD_AFTER = 6;
 
 const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? "" : "s"}`;
 
@@ -73,7 +81,11 @@ function capPick(prev: Set<string>, next: Set<string>, max: number): Set<string>
   return kept;
 }
 
-/** A checklist section: a switch for the whole section, then one tickable row per item. */
+/**
+ * A checklist section: how many of its rows are ticked, a switch for the whole section, then one
+ * tickable row per item. Past the first few rows the rest fold away, and the fold says how many of
+ * those are ticked, so nothing that Apply would add is out of sight unsaid.
+ */
 function Checklist<T>({
   title,
   description,
@@ -84,6 +96,7 @@ function Checklist<T>({
   render,
   empty,
   full = false,
+  unfold = false,
   footer,
 }: {
   title: string;
@@ -96,13 +109,51 @@ function Checklist<T>({
   empty: string;
   /** No room for more: rows that aren't ticked can't be. */
   full?: boolean;
+  /** Start with the folded rows showing. */
+  unfold?: boolean;
   footer?: ReactNode;
 }) {
   const all = items.length > 0 && items.every((i) => picked.has(keyOf(i)));
+  const ticked = items.filter((i) => picked.has(keyOf(i))).length;
+  const shown = items.slice(0, FOLD_AFTER);
+  const folded = items.slice(FOLD_AFTER);
+  const foldedTicked = folded.filter((i) => picked.has(keyOf(i))).length;
+  const row = (item: T) => {
+    const key = keyOf(item);
+    const disabled = full && !picked.has(key);
+    return (
+      <li key={key}>
+        <label className={`flex items-start gap-2 px-4 py-2 ${disabled ? "opacity-60" : "cursor-pointer hover:bg-surface-2/60"}`}>
+          <input
+            type="checkbox"
+            className="mt-1 accent-[var(--accent-fill)]"
+            checked={picked.has(key)}
+            disabled={disabled}
+            onChange={(e) => {
+              const next = new Set(picked);
+              if (e.target.checked) next.add(key);
+              else next.delete(key);
+              onPick(next);
+            }}
+          />
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{render(item)}</span>
+        </label>
+      </li>
+    );
+  };
   return (
     <Card>
       <CardHeader
-        title={title}
+        title={
+          <>
+            {title}
+            {items.length > 0 && (
+              <span className="ml-2 text-xs font-normal text-muted">
+                {formatNumber(ticked)} of {formatNumber(items.length)} picked
+              </span>
+            )}
+          </>
+        }
         description={description}
         actions={
           items.length > 0 && (
@@ -119,31 +170,17 @@ function Checklist<T>({
         }
       />
       {items.length ? (
-        <ul className="max-h-80 divide-y divide-line overflow-y-auto text-sm">
-          {items.map((item) => {
-            const key = keyOf(item);
-            const disabled = full && !picked.has(key);
-            return (
-              <li key={key}>
-                <label className={`flex items-start gap-2 px-4 py-2 ${disabled ? "opacity-60" : "cursor-pointer hover:bg-surface-2/60"}`}>
-                  <input
-                    type="checkbox"
-                    className="mt-1 accent-[var(--accent-fill)]"
-                    checked={picked.has(key)}
-                    disabled={disabled}
-                    onChange={(e) => {
-                      const next = new Set(picked);
-                      if (e.target.checked) next.add(key);
-                      else next.delete(key);
-                      onPick(next);
-                    }}
-                  />
-                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{render(item)}</span>
-                </label>
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <ul className="divide-y divide-line text-sm">{shown.map(row)}</ul>
+          {folded.length > 0 && (
+            <details open={unfold || undefined} className="group border-t border-line">
+              <Summary className="px-4 py-2 text-xs text-muted hover:text-fg">
+                {formatNumber(folded.length)} more, {formatNumber(foldedTicked)} picked
+              </Summary>
+              <ul className="max-h-80 divide-y divide-line overflow-y-auto border-t border-line text-sm">{folded.map(row)}</ul>
+            </details>
+          )}
+        </>
       ) : (
         <CardBody className="text-sm text-muted">{empty}</CardBody>
       )}
@@ -344,7 +381,9 @@ export function SetupWizard({ projectId, domain, state }: { projectId: number; d
   if (applied) {
     const href = stepHref(projectId);
     return (
-      // One column, not a side rail: the listing form sets its columns by the page's width, so a rail would squeeze it.
+      <>
+      <Steps steps={PHASES} current={2} label="Guided setup" />
+      {/* One column, not a side rail: the listing form sets its columns by the page's width, so a rail would squeeze it. */}
       <div className="grid max-w-2xl gap-6">
         <Card>
           <CardHeader title="Set up" description="What was added and started. Anything that didn't go through says why. The Overview shows each check while it runs, how long it usually takes, and fills in as each one finishes." />
@@ -387,6 +426,7 @@ export function SetupWizard({ projectId, domain, state }: { projectId: number; d
           </Card>
         )}
       </div>
+      </>
     );
   }
 
@@ -407,6 +447,8 @@ export function SetupWizard({ projectId, domain, state }: { projectId: number; d
         ? ` Claude then reviews the proposal for free${review.of != null ? `: ${review.left} of ${review.of} free reviews left this month` : ""}.`
         : ` Claude then reviews the proposal. This month's ${review.of} free reviews are used, so this one is in the ${rules.hasPlans ? "credits" : "price"} shown.`;
     return (
+      <>
+      <Steps steps={PHASES} current={0} label="Guided setup" />
       <div className={setUp ? "module-rail max-w-2xl @5xl/main:max-w-5xl" : "max-w-2xl"}>
         <Card className="self-start">
           <CardHeader
@@ -514,6 +556,7 @@ export function SetupWizard({ projectId, domain, state }: { projectId: number; d
         </Card>
         {setUp && <CurrentSetup projectId={projectId} state={state} />}
       </div>
+      </>
     );
   }
 
@@ -533,6 +576,8 @@ export function SetupWizard({ projectId, domain, state }: { projectId: number; d
     : "Your plan has no room for more keywords.";
 
   return (
+    <>
+    <Steps steps={PHASES} current={1} label="Guided setup" />
     <div className="grid max-w-5xl gap-6 [&>*]:min-w-0">
       {(result?.read || result?.homepageError) && (
         <Callout title={result.read?.title ?? domain}>
@@ -617,9 +662,11 @@ export function SetupWizard({ projectId, domain, state }: { projectId: number; d
 
       <div className="grid items-start gap-6 @3xl/main:grid-cols-2 [&>*]:min-w-0">
         <Checklist
-          title="Rankings"
-          description={`Keywords you already rank for, by monthly searches, and any you add. Checked daily. ${roomLine}`}
+          title="Keywords to track"
+          description={`Keywords you already rank for, by monthly searches, and any you add. Rankings checks them daily. ${roomLine}`}
           items={[...proposal.keywords, ...own]}
+          // The ones typed here join the end of the list, so the fold opens to show a keyword just added.
+          unfold={own.length > 0}
           keyOf={(k) => k.keyword}
           picked={keywords}
           onPick={pickKeywords}
@@ -686,7 +733,7 @@ export function SetupWizard({ projectId, domain, state }: { projectId: number; d
           onPick={pickIdeas}
           full={full}
           render={(k) => <KeywordRow k={k} />}
-          empty="No new keyword ideas for this site. Add your own under Rankings."
+          empty="No new keyword ideas for this site. Add your own under Keywords to track."
         />
       </div>
 
@@ -727,5 +774,6 @@ export function SetupWizard({ projectId, domain, state }: { projectId: number; d
         </p>
       </div>
     </div>
+    </>
   );
 }

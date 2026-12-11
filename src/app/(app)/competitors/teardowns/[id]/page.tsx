@@ -72,7 +72,7 @@ export default async function TeardownPage({ params }: PageProps<"/competitors/t
     { href: overviewHref, label: "Overview" },
     { href: href("/domains/pages", p), label: "Top pages and sections" },
     { href: href("/domains/keywords", p), label: "Keywords" },
-    { href: href("/backlinks/links", { q: t.domain, view: "page" }), label: "Most-linked pages" },
+    { href: href("/backlinks/pages", { q: t.domain }), label: "Most-linked pages" },
     ...(keywordList ? [{ href: `/keywords/lists/${keywordList.id}`, label: "Saved keyword list" }] : []),
   ];
   const details = [

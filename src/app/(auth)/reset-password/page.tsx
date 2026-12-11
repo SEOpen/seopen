@@ -34,7 +34,8 @@ async function ResetPasswordCard({ searchParams }: Pick<PageProps<"/reset-passwo
     <Card>
       <CardBody className="flex flex-col gap-4">
         <h1 className="text-base font-medium">{first ? "Welcome to SEOpen" : "Choose a new password"}</h1>
-        {first && <p className="text-sm text-muted">Choose a password for your account. You&apos;ll sign in with it next.</p>}
+        {first && <p className="text-sm text-secondary">Choose a password for your account. You&apos;ll sign in with it next.</p>}
+        {!first && usable && <p className="text-sm text-secondary">A new password signs you out in every other browser and disconnects your API keys and connected apps.</p>}
         {usable ? (
           <ResetPasswordForm token={usable} first={first} />
         ) : (

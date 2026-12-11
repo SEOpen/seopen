@@ -68,7 +68,7 @@ export default async function ConnectPage({ searchParams }: PageProps<"/connect"
                   </>
                 )}
               </p>
-              <p>You can disconnect it at any time on the MCP page.</p>
+              <p>You can disconnect it at any time on the Agents page.</p>
             </div>
           </>
         )}

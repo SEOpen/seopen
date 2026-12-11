@@ -259,7 +259,7 @@ async function Modules({ project }: { project: Project }) {
                   <li key={line.sentence}>{line.sentence}</li>
                 ))}
               </ul>
-              <Link href="/fixes?status=done" className={cn("mt-2 inline-flex min-h-6 items-center gap-1 text-xs font-medium text-accent", inlineLink)}>
+              <Link href="/fixes/done" className={cn("mt-2 inline-flex min-h-6 items-center gap-1 text-xs font-medium text-accent", inlineLink)}>
                 Every fix and its result
                 <ArrowRight aria-hidden className="size-3.5" strokeWidth={1.5} />
               </Link>

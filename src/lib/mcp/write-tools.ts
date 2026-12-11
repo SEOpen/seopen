@@ -120,8 +120,8 @@ function usdOf(usd: number | null) {
 
 /** What a key without the `research` scope is told when a step would spend (as research-tools.ts says it). */
 export const NO_RESEARCH = rules.hasPlans
-  ? `This key can't spend ${rules.researchNoun}. A key made with “${rules.researchScope}” on SEOpen's MCP page, or an app allowed to spend them, can run this.`
-  : `This key can't run research lookups. A key made with “${rules.researchScope}” on SEOpen's MCP page, or an app allowed to run them, can run this.`;
+  ? `This key can't spend ${rules.researchNoun}. A key made with “${rules.researchScope}” on SEOpen's Agents page, or an app allowed to spend them, can run this.`
+  : `This key can't run research lookups. A key made with “${rules.researchScope}” on SEOpen's Agents page, or an app allowed to run them, can run this.`;
 
 /** A research step's answer when it wasn't allowed to spend. `allowed` is whether this key may spend at all. */
 function priced<T extends { message: string; price: Pick<LocalPrice, "credits"> }>(result: T, allowed: boolean) {

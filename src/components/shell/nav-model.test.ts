@@ -111,6 +111,7 @@ describe("appNav", () => {
     expect(item(nav, "Settings")?.href).toBe("/projects/3/settings");
     expect(lit(nav)).toEqual(["Settings"]);
     expect(lit(appNav({ count: 2, currentId: 3, pathname: "/projects/3/setup" }))).toEqual(["Settings"]);
+    expect(lit(appNav({ count: 2, currentId: 3, pathname: "/projects/3/settings/connections" }))).toEqual(["Settings"]);
   });
   it("leaves the page saying whose settings they are, since the workspace has its own", () => {
     const page = readFileSync(fileURLToPath(new URL("../../app/(app)/projects/[id]/settings/page.tsx", import.meta.url)), "utf8");
@@ -207,9 +208,10 @@ describe("the palette", () => {
   it("calls a module's pages what its tab does, under the module's name", () => {
     const entry = (href: string) => groups.flatMap((g) => g.entries).find((e) => e.href === href);
     expect(entry("/domains/pages")).toMatchObject({ label: "Top pages", hint: "Domain research" });
+    expect(entry("/backlinks/pages")).toMatchObject({ label: "Most-linked pages", hint: "Backlinks" });
     expect(entry("/ai/actions")).toMatchObject({ label: "Actions", hint: "AI visibility" });
     expect(entry("/competitors/teardowns")).toMatchObject({ label: "Teardowns", hint: "Competitors" });
-    for (const m of ["/audit", "/rank", "/gsc", "/ai", "/backlinks", "/domains", "/keywords", "/indexing", "/competitors"]) {
+    for (const m of ["/audit", "/fixes", "/rank", "/gsc", "/ai", "/backlinks", "/domains", "/keywords", "/indexing", "/competitors", "/analytics"]) {
       for (const t of moduleTabs(m).slice(1)) expect(entry(t.href)?.label, t.href).toBe(t.label);
     }
   });
@@ -245,7 +247,7 @@ describe("the palette", () => {
       expect(current[0].entries[0].href).toBe("/projects/5");
     });
     it("still searches everything, with each page listed once", () => {
-      expect(hrefs("rankings")).toEqual(["/rank", "/rank/competitors", "/rank/pages", "/rank/competing-pages", "/rank/settings", "/docs/features/rankings"]);
+      expect(hrefs("rankings")).toEqual(["/rank", "/rank/competitors", "/rank/pages", "/rank/competing-pages", "/rank/checks", "/rank/settings", "/docs/features/rankings"]);
       expect(hrefs("mill")).toEqual(["/projects/3"]);
       expect(hrefs("domain research")).toContain("/domains/pages");
       const pages = current.filter((g) => g.label !== "Projects" && g.label !== "Docs").flatMap((g) => g.entries.map((e) => e.href));
@@ -339,7 +341,7 @@ describe("the palette and the route folders", () => {
   });
   it("has a page behind every tab, and no tab at an address that moved", () => {
     const moved = new Set(MOVED_ROUTES.map((r) => r.source));
-    for (const m of ["/audit", "/rank", "/gsc", "/ai", "/backlinks", "/domains", "/keywords", "/indexing", "/competitors"]) {
+    for (const m of ["/audit", "/fixes", "/rank", "/gsc", "/ai", "/backlinks", "/domains", "/keywords", "/indexing", "/competitors", "/analytics"]) {
       for (const t of moduleTabs(m)) {
         expect(staticPages, t.href).toContain(t.href);
         expect(moved.has(t.href), t.href).toBe(false);
@@ -360,6 +362,7 @@ describe("breadcrumbs", () => {
   it("puts a project's own pages under it", () => {
     expect(breadcrumbs("/projects/3/settings", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Settings" }]);
     expect(breadcrumbs("/projects/3/setup", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Settings", href: "/projects/3/settings" }, { label: "Guided setup" }]);
+    expect(breadcrumbs("/projects/3/settings/connections", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Settings", href: "/projects/3/settings" }, { label: "Connections" }]);
     expect(breadcrumbs("/projects/3/alerts", project)).toEqual([{ label: "Mill Town", href: "/projects/3" }, { label: "Alerts" }]);
   });
   it("names the project, then the module, on a module's first page", () => {
