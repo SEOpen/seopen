@@ -14,6 +14,7 @@ import type { ActionRefusal } from "@/lib/action-result";
 import { formatDay, formatNumber } from "@/lib/format";
 import { removeKeywords, tagKeywords } from "../actions";
 import { featureLabel } from "../features";
+import { RANK_HELP } from "../help";
 import type { Change } from "../metrics";
 import { NotConfirmedBadge } from "./not-confirmed";
 
@@ -214,7 +215,8 @@ export function RankingsTable({
               )}
             </span>
           ),
-        meta: { align: "right" },
+        // The marketing mockup draws no help buttons: it is a picture of the table, not the table.
+        meta: { align: "right", label: "Position", help: mock ? undefined : RANK_HELP.positionChips },
       },
       {
         id: "delta",
@@ -248,16 +250,16 @@ export function RankingsTable({
       {
         id: "volume",
         accessorFn: (r) => r.volume ?? -1,
-        header: () => (volumePlace ? <span title={`Searches a month in ${volumePlace}`}>Volume</span> : "Volume"),
+        header: "Volume",
         cell: ({ row }) => formatNumber(row.original.volume),
-        meta: { align: "right" },
+        meta: { align: "right", label: "Volume", help: mock || !volumePlace ? undefined : `Searches a month in ${volumePlace}.` },
       },
       {
         id: "traffic",
         accessorKey: "traffic",
         header: "Est. traffic",
         cell: ({ row }) => (!row.original.traffic ? "–" : row.original.traffic < 10 ? row.original.traffic.toFixed(1) : formatNumber(Math.round(row.original.traffic))),
-        meta: { align: "right" },
+        meta: { align: "right", label: "Est. traffic", help: mock ? undefined : RANK_HELP.traffic },
       },
       {
         id: "features",
@@ -270,8 +272,9 @@ export function RankingsTable({
           if (!first) return null;
           return (
             <div className="flex items-center gap-1 whitespace-nowrap">
-              <Badge tone={owned.includes(first) ? "accent" : "neutral"} title={owned.includes(first) ? "We appear in it" : undefined}>
+              <Badge tone={owned.includes(first) ? "accent" : "neutral"}>
                 {featureLabel(first)}
+                {owned.includes(first) && <span className="sr-only"> (you appear in it)</span>}
               </Badge>
               {rest.length > 0 && (
                 <span className="text-xs text-muted" title={rest.map(featureLabel).join(", ")}>
@@ -281,7 +284,7 @@ export function RankingsTable({
             </div>
           );
         },
-        meta: WIDE_ONLY,
+        meta: { ...WIDE_ONLY, label: "Result features", help: mock ? undefined : RANK_HELP.features },
       },
       {
         id: "aio",
@@ -295,6 +298,7 @@ export function RankingsTable({
           ) : (
             <span className="text-muted">–</span>
           ),
+        meta: { label: "AI Overview", help: mock ? undefined : RANK_HELP.aiOverview },
       },
     ],
     [rows, selected, mock, checkFailed, volumePlace, linkParams],

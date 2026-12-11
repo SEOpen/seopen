@@ -6,6 +6,7 @@ import { chooseChart, chooseLines, type SeriesPoint } from "@/lib/chart-rule";
 import { formatDateTimeZoned, formatDay, formatNumber, formatPct, formatTimestamp } from "@/lib/format";
 import type { CompetitorView } from "./competitors";
 import { featureLabel } from "./features";
+import { RANK_HELP } from "./help";
 import type { Summary } from "./metrics";
 import type { Overview } from "./overview";
 import type { CannibalRow, PageRow } from "./pages";
@@ -168,11 +169,12 @@ export function rankFigures(o: Pick<Overview, "start" | "end">): FigureData[] {
   const { start, end } = o;
   const earlier = start && end && start.date !== end.date ? start : null;
   const since = sinceClause(earlier?.date);
-  const value = (f: { id: string; label: string; value: string; caption: string; delta: ReturnType<typeof changeDelta> | null; position?: { value: number; previous?: number | null } }): FigureData => ({ state: "value", ...f });
+  const value = (f: { id: string; label: string; value: string; caption: string; help: string; delta: ReturnType<typeof changeDelta> | null; position?: { value: number; previous?: number | null } }): FigureData => ({ state: "value", ...f });
   return [
     value({
       id: "visibility",
       label: "Visibility",
+      help: RANK_HELP.visibility,
       value: formatPct(end?.visibility),
       delta: earlier?.visibility != null && end?.visibility != null ? changeDelta(end.visibility - earlier.visibility, "points", "up") : null,
       caption: `100% is #1 for every keyword${visibilityNote(end?.visibilityNotConfirmed)}${since}`,
@@ -180,6 +182,7 @@ export function rankFigures(o: Pick<Overview, "start" | "end">): FigureData[] {
     value({
       id: "position",
       label: "Tracked position",
+      help: RANK_HELP.position,
       value: end?.avgPosition != null ? end.avgPosition.toFixed(1) : "–",
       delta: earlier?.avgPosition != null && end?.avgPosition != null ? changeDelta(end.avgPosition - earlier.avgPosition, "decimal", "down", true) : null,
       position: end?.avgPosition != null ? { value: end.avgPosition, previous: earlier?.avgPosition } : undefined,
@@ -188,6 +191,7 @@ export function rankFigures(o: Pick<Overview, "start" | "end">): FigureData[] {
     value({
       id: "page-one",
       label: "On page one",
+      help: RANK_HELP.pageOne,
       value: end ? `${formatNumber(end.top10)} of ${formatNumber(end.keywords)}` : "–",
       delta: earlier && end ? changeDelta(end.top10 - earlier.top10, "number", "up") : null,
       caption: `in the top 10${end?.top10NotConfirmed ? `, ${formatNumber(end.top10NotConfirmed)} of the ${formatNumber(end.top10)} not confirmed` : ""}${since}`,
@@ -195,6 +199,7 @@ export function rankFigures(o: Pick<Overview, "start" | "end">): FigureData[] {
     value({
       id: "traffic",
       label: "Est. traffic / month",
+      help: RANK_HELP.traffic,
       value: end ? formatNumber(Math.round(end.traffic)) : "–",
       delta: earlier && end ? countDelta(end.traffic, earlier.traffic) : null,
       caption: [trafficNote(end?.trafficNotConfirmed), earlier ? `vs ${chartDay(earlier.date)}` : TRAFFIC_CAPTION].filter(Boolean).join(", "),
@@ -310,6 +315,7 @@ export function competitorFigures(v: DomainView, you: string, win: RankWindow, a
     figure({
       id: "share",
       label: "Share of voice",
+      help: RANK_HELP.shareOfVoice,
       value: formatPct(end?.shareOfVoice, 2),
       delta: earlier?.shareOfVoice != null && end?.shareOfVoice != null ? changeDelta(end.shareOfVoice - earlier.shareOfVoice, "points", "up") : null,
       caption: `your share of clicks on these searches${sovNote ? `, ${sovNote}` : ""}${since}`,
@@ -317,6 +323,7 @@ export function competitorFigures(v: DomainView, you: string, win: RankWindow, a
     figure({
       id: "visibility",
       label: "Visibility",
+      help: RANK_HELP.visibility,
       value: formatPct(end?.visibility),
       delta: earlier?.visibility != null && end?.visibility != null ? changeDelta(end.visibility - earlier.visibility, "points", "up") : null,
       caption: `100% is #1 for every keyword${gap}${since}`,
@@ -325,6 +332,7 @@ export function competitorFigures(v: DomainView, you: string, win: RankWindow, a
       ? figure({
           id: "position",
           label: "Tracked position",
+          help: RANK_HELP.position,
           value: end.avgPosition.toFixed(1),
           delta: earlier?.avgPosition != null ? changeDelta(end.avgPosition - earlier.avgPosition, "decimal", "down", true) : null,
           position: { value: end.avgPosition, previous: earlier?.avgPosition },
@@ -335,6 +343,7 @@ export function competitorFigures(v: DomainView, you: string, win: RankWindow, a
       ? figure({
           id: "ahead",
           label: "Competitors ahead",
+          help: "How many of the competitors you follow have a larger share of voice than you on these keywords.",
           value: `${ahead(v.end)} of ${rivals.length}`,
           delta: earlier ? changeDelta(ahead(v.end) - ahead(v.start), "number", "down") : null,
           caption: `on share of voice${aheadNote}${since}`,
@@ -430,7 +439,7 @@ export function pagesFigures(pages: Pick<PageRow, "url" | "keywords" | "keywords
   const out: FigureData[] = [
     figure({ id: "pages", label: "Ranking pages", value: formatNumber(pages.length), delta: compare ? countDelta(pages.length, pagesBefore) : null, caption: compare ? `vs ${chartDay(win.start)}` : "in your tracked results" }),
     figure({ id: "keywords", label: "Keywords ranking", value: formatNumber(keywords), delta: compare ? countDelta(keywords, keywordsBefore) : null, caption: `across these pages${since}` }),
-    figure({ id: "traffic", label: "Est. traffic / month", value: formatNumber(Math.round(traffic)), caption: TRAFFIC_CAPTION }),
+    figure({ id: "traffic", label: "Est. traffic / month", help: RANK_HELP.traffic, value: formatNumber(Math.round(traffic)), caption: TRAFFIC_CAPTION }),
   ];
   // Sorted by traffic, so the first page is the top one.
   if (traffic > 0 && pages[0]) out.push(figure({ id: "top", label: "Top page", value: formatPct(pages[0].traffic / traffic, 0), caption: `of that traffic: ${shortPath(pages[0].url)}` }));

@@ -10,7 +10,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { ResearchStart } from "@/components/ui/research-start";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { Trend } from "@/components/ui/trend";
 import { isFree } from "@/lib/billing/gates";
@@ -49,7 +51,7 @@ export const metadata = { title: "Keyword research" };
 const recentColumns = (country: string): ColumnSpec[] => [
   { key: "keyword", label: "Keyword", format: "link", href: "/keywords?q={keyword}&loc={loc}&city={city}" },
   { key: "volume", label: searchesIn(country), format: "number" },
-  { key: "kd", label: "Difficulty", format: "number" },
+  { key: "kd", label: "Difficulty", format: "bar", help: "How hard the keyword is to rank for, from 0 to 100. Lower is easier." },
   { key: "lookedUpAt", label: "Looked up", format: "date" },
 ];
 
@@ -71,8 +73,9 @@ export default async function KeywordsPage({ searchParams }: PageProps<"/keyword
   const { refusal, workspace } = await spendState((await workspaceScope()).workspaceId);
   const header = (
     <>
-      <PageHeader title="Keyword research" description={`Search volume, difficulty and intent for one keyword, and the live top 10 on Google · ${city ? `${city.name} · ` : ""}${locationName(m.locationCode)}`} />
+      <PageHeader title="Keyword research" description="Look up one keyword to see how many people search for it, how hard it is to rank for, and who is in Google's top 10 now." />
       <ModuleTabs tabs={keywordTabs(q, m.locationCode, cityParam)} />
+      <StatusLine items={[city ? `${city.name}, ${locationName(m.locationCode)}` : locationName(m.locationCode), "Metrics kept 30 days", "Live top 10 kept 24 hours"]} />
     </>
   );
   // Free has no research credits, so it's told what Starter adds instead of offered a lookup it would refuse.
@@ -93,27 +96,34 @@ export default async function KeywordsPage({ searchParams }: PageProps<"/keyword
       </div>
       {tooLong ? (
         <EmptyState title="That keyword is too long" description={`Keywords can be up to ${formatNumber(MAX_KEYWORD_LENGTH)} characters, so nothing was looked up.`} />
-      ) : !q && recent.length > 0 ? (
-        <Section title={`Looked up in the last ${RECENT_DAYS} days`} description={`Opening one ${rules.hasPlans ? "uses no credits" : "costs nothing"}. Metrics are kept 30 days and the live top 10 for 24 hours, and anything no longer kept asks first.`}>
-          <DataTable
-            filename="recent-keywords"
-            searchable={false}
-            columns={recentColumns(countryName(locationName(m.locationCode)))}
-            rows={recent.map((r) => ({ ...r, loc: m.locationCode, city: cityParam ?? 0 }))}
-          />
-        </Section>
       ) : !q ? (
-        <EmptyState
-          title="Look up a keyword"
-          description={`Enter a keyword to see its volume, difficulty, intent, 12-month trend and who ranks in the top 10.${saved.length ? ` You have ${countOf(savedKeywords, "keyword")} saved in ${countOf(saved.length, "list")}.` : ""}`}
-          action={
-            saved.length > 0 ? (
-              <ButtonLink href={href("/keywords/lists", { loc: m.locationCode })} variant="secondary">
+        <>
+          <ResearchStart
+            shows={[
+              "Searches a month, keyword difficulty, cost per click and search intent, with the last 12 months of search volume.",
+              "Who is in Google's top 10 right now, and where your site is among them.",
+              "With a city picked, searches a month in that city and the top 10 as seen from it.",
+            ]}
+          />
+          {saved.length > 0 && (
+            <p className="mt-6 text-sm text-secondary">
+              You have {countOf(savedKeywords, "keyword")} saved in {countOf(saved.length, "list")}.{" "}
+              <Link href={href("/keywords/lists", { loc: m.locationCode })} className="text-accent underline-offset-3 hover:underline">
                 Open saved lists
-              </ButtonLink>
-            ) : undefined
-          }
-        />
+              </Link>
+            </p>
+          )}
+          {recent.length > 0 && (
+            <Section title="Recent lookups" description={`Looked up in the last ${RECENT_DAYS} days. Opening one ${rules.hasPlans ? "uses no credits" : "costs nothing"} while it is still kept, and anything no longer kept asks first.`}>
+              <DataTable
+                filename="recent-keywords"
+                searchable={false}
+                columns={recentColumns(countryName(locationName(m.locationCode)))}
+                rows={recent.map((r) => ({ ...r, loc: m.locationCode, city: cityParam ?? 0 }))}
+              />
+            </Section>
+          )}
+        </>
       ) : (
         <>
           {cost > 0 && !run && nothingLoaded && (
@@ -121,8 +131,8 @@ export default async function KeywordsPage({ searchParams }: PageProps<"/keyword
               title={`“${q}” isn't loaded yet`}
               description={
                 city
-                  ? `Metrics for ${locationName(m.locationCode)} and searches a month in ${city.name} (kept 30 days), and the live top 10 from ${city.name} (kept 24 hours).`
-                  : "Keyword metrics (kept 30 days) and the live top 10 (kept 24 hours)."
+                  ? `Metrics for ${locationName(m.locationCode)}, searches a month in ${city.name} and the live top 10 from ${city.name}.`
+                  : "Keyword metrics and the live top 10."
               }
               // The city is pinned, 0 for none: left out, the same address would take on another project's city and spend again.
               href={href("/keywords", { q, loc: m.locationCode, city: cityParam ?? 0, run: 1 })}
@@ -135,7 +145,7 @@ export default async function KeywordsPage({ searchParams }: PageProps<"/keyword
               <RunRest
                 action="/keywords"
                 params={{ q, loc: m.locationCode, city: cityParam ?? 0 }}
-                description={`Part of “${q}” isn't loaded. Metrics are kept 30 days and the live top 10 for 24 hours.`}
+                description={`Part of “${q}” isn't loaded.`}
                 costUsd={cost}
                 refused={refusal?.message}
               />

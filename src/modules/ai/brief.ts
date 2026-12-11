@@ -37,13 +37,13 @@ export function waitingOnFirstRun(prompts: number, free: boolean): string {
 }
 
 /**
- * The Prompts tab's header line. `monthlyUsd`: the cost at the weekly schedule, null where costs don't
- * show. Free asks no AI questions, so it promises no weekly check.
+ * The Prompts tab's own part of the status line: how many prompts are asked, and what that costs.
+ * `monthlyUsd`: the cost at the weekly schedule, null where costs don't show. When the run is, or that
+ * Free has none, is the line's last part (`AiStatusLine`), so it isn't said here.
  */
-export function promptsDescription(active: number, { free, monthlyUsd }: { free: boolean; monthlyUsd: number | null }): string {
+export function promptsDescription(active: number, monthlyUsd: number | null): string {
   const count = `${active} active prompt${active === 1 ? "" : "s"}`;
-  if (free) return `${count} · ${AI_NOT_ON_FREE}`;
-  return `${count} · ${monthlyUsd != null ? `≈ ${formatUsd(roundUsd(monthlyUsd))}/month at the weekly schedule, the mentions check included` : "checked weekly"}`;
+  return monthlyUsd != null ? `${count} · ≈ ${formatUsd(roundUsd(monthlyUsd))}/month at the weekly schedule, the mentions check included` : count;
 }
 
 /**
@@ -120,6 +120,12 @@ function noPosition(current: Overview["current"], previous: Overview["previous"]
   return previous ? "Not named in the latest run." : "Not named in any answer yet.";
 }
 
+/** How share of voice is worked out (`shareOfVoice` in metrics.ts). */
+const SOV_HELP = "The answers that name you, as a share of the answers naming any tracked brand. An answer that names you and two competitors counts once for each.";
+
+/** How position is worked out (`visibility` in metrics.ts). */
+const POSITION_HELP = "Your average place among the tracked brands an answer names, over the answers that name you. 1 means you were named first.";
+
 /**
  * The four numbers /ai leads on. `competitorsHref` is where a project with none goes to add one. A rate
  * moves in points; position always reads better or worse.
@@ -137,6 +143,7 @@ export function aiFigures(o: Pick<Overview, "current" | "previous" | "sov" | "pr
     value({
       id: "visibility",
       label: "Visibility",
+      help: "The share of the latest answers that name you. An answer is one tracked prompt asked on one assistant. An answer that failed is left out, not counted as a miss.",
       value: formatPct(current.score),
       delta: points(current.score, previous?.score),
       caption: `${current.mentioned} of ${current.total} answers ${current.mentioned === 1 ? "names" : "name"} you${failedNote(o.failed)}${since}`,
@@ -144,6 +151,7 @@ export function aiFigures(o: Pick<Overview, "current" | "previous" | "sov" | "pr
     value({
       id: "cited",
       label: "Cited",
+      help: "The share of the latest answers where a source the answer links to is on your site.",
       value: formatPct(current.citedRate),
       delta: points(current.citedRate, previous?.citedRate),
       caption: `${current.cited} ${current.cited === 1 ? "answer links" : "answers link"} to you${since}`,
@@ -152,16 +160,18 @@ export function aiFigures(o: Pick<Overview, "current" | "previous" | "sov" | "pr
       ? value({
           id: "share-of-voice",
           label: "Share of voice",
+          help: SOV_HELP,
           value: formatPct(own?.sov ?? null),
           delta: points(own?.sov, ownBefore?.sov),
           caption: `against ${plural(rivals, "competitor")}${since}`,
         })
-      : { id: "share-of-voice", label: "Share of voice", state: "empty", text: "Needs a competitor to compare against.", action: { label: "Add a competitor", href: competitorsHref } },
+      : { id: "share-of-voice", label: "Share of voice", state: "empty", help: SOV_HELP, text: "Needs a competitor to compare against.", action: { label: "Add a competitor", href: competitorsHref } },
     current.avgPosition == null
-      ? { id: "position", label: "Position when named", state: "empty", text: noPosition(current, previous, day, !!o.failedRun) }
+      ? { id: "position", label: "Position when named", state: "empty", help: POSITION_HELP, text: noPosition(current, previous, day, !!o.failedRun) }
       : value({
           id: "position",
           label: "Position when named",
+          help: POSITION_HELP,
           value: current.avgPosition.toFixed(1),
           delta: previous?.avgPosition != null ? changeDelta(current.avgPosition - previous.avgPosition, "decimal", "down", true) : null,
           caption: `1 is named first${since}`,
@@ -221,9 +231,9 @@ export function promptsFigures(rows: PromptRow[]): FigureData[] {
   const branded = active.filter((r) => r.branded).length;
   const of = (n: number) => `${formatNumber(n)} of ${formatNumber(asked.length)}`;
   return [
-    value({ id: "active", label: "Active prompts", value: formatNumber(active.length), caption: `${formatNumber(branded)} branded, ${formatNumber(paused)} paused` }),
-    value({ id: "named", label: "Named", value: of(asked.filter((r) => r.mentionedOn > 0).length), caption: "prompts where an assistant names you" }),
-    value({ id: "cited", label: "Cited", value: of(asked.filter((r) => r.citedOn > 0).length), caption: "prompts where an answer links to you" }),
+    value({ id: "active", label: "Active prompts", help: "Prompts asked in each run. A branded prompt names your brand in the question, so Overview leaves it out by default. A paused prompt isn't asked.", value: formatNumber(active.length), caption: `${formatNumber(branded)} branded, ${formatNumber(paused)} paused` }),
+    value({ id: "named", label: "Named", help: "Active prompts where at least one assistant's latest answer names your brand, out of those with an answer.", value: of(asked.filter((r) => r.mentionedOn > 0).length), caption: "prompts where an assistant names you" }),
+    value({ id: "cited", label: "Cited", help: "Active prompts where a source in at least one latest answer links to your site, out of those with an answer.", value: of(asked.filter((r) => r.citedOn > 0).length), caption: "prompts where an answer links to you" }),
     value({ id: "waiting", label: "No answer yet", value: formatNumber(active.length - asked.length), caption: "active prompts waiting for a run" }),
   ];
 }
@@ -368,7 +378,13 @@ export function sourcesFigures({ answers, domains }: { answers: number; domains:
     value({ id: "sites", label: "Sites cited", value: formatNumber(domains.length), caption: `in the latest ${plural(answers, "answer")}` }),
     value({ id: "yours", label: "Citing you", value: formatNumber(citations(domains, "yours")), caption: `of ${plural(total, "citation")}` }),
     value({ id: "competitors", label: "Citing competitors", value: formatNumber(citations(domains, "competitor")), caption: `of ${plural(total, "citation")}` }),
-    value({ id: "outreach", label: "Worth reaching out to", value: formatNumber(outreach(domains)), caption: "third-party sites in answers that don't name you" }),
+    value({
+      id: "outreach",
+      label: "Worth reaching out to",
+      href: "/ai/actions",
+      help: "Third-party sites cited in at least one answer that doesn't name you. Actions lists their pages to get featured on or threads to join, and keeps the outreach list.",
+      value: formatNumber(outreach(domains)), caption: "third-party sites in answers that don't name you",
+    }),
   ];
 }
 
@@ -387,7 +403,7 @@ export function brandsSentence({ competitors, answers, suggestions }: BrandsInpu
 export function brandsFigures({ competitors, aliases, answers, suggestions }: BrandsInput): FigureData[] {
   return [
     value({ id: "brands", label: "Tracked brands", value: formatNumber(competitors + 1), caption: `you and ${plural(competitors, "competitor")}` }),
-    value({ id: "aliases", label: "Aliases", value: formatNumber(aliases), caption: "extra names and domains" }),
+    value({ id: "aliases", label: "Aliases", help: "A product name or another domain a brand uses, added below. Each brand already matches its domain name and, for you, the project's name.", value: formatNumber(aliases), caption: "extra names and domains" }),
     value({ id: "suggested", label: "Suggested competitors", value: formatNumber(suggestions), caption: `cited in two or more of ${plural(answers, "answer")}` }),
   ];
 }

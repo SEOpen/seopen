@@ -2,22 +2,26 @@ import Link from "next/link";
 import { Callout } from "@/components/ui/callout";
 import { CheckFailureCallout } from "@/components/ui/check-failure-callout";
 import { chartDay } from "@/components/ui/module-card";
+import { RunPanel } from "@/components/ui/run-panel";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
+import { StatusLine } from "@/components/ui/status-line";
 import { moduleTabs } from "@/components/shell/nav-model";
 import { ModuleTabs } from "@/components/ui/tabs";
 import { checkGate } from "@/lib/billing/check-gate";
-import { showsDollarCosts } from "@/lib/billing/gates";
+import { isFree, showsDollarCosts } from "@/lib/billing/gates";
 import { spendState } from "@/lib/billing/spend";
 import { checkIsMainAction, failureAgain, failureLink, lastTry, pageFailure } from "@/lib/check-failure";
 import { formatDateTimeZoned, formatDay } from "@/lib/format";
+import { JOB_SCHEDULE } from "@/lib/job-schedule";
 import type { Project } from "@/lib/projects";
 import { zonedJobTime } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
+import { readRankRuns } from "../activity";
 import { dayRange, notConfirmedTitle } from "../brief";
 import { rankFailure } from "../failure";
 import { maxCheckCost } from "../metrics";
-import { RANGES, type RankPlace, type TrackerState } from "../queries";
+import { isInFlight, listRuns, RANGES, type RankPlace, type RankRun, type TrackerState } from "../queries";
 import { CheckNowForm } from "./check-now";
 
 /** The tab row, from the sidebar's table (src/components/shell/nav-model.ts). */
@@ -110,21 +114,29 @@ export function latestFailure(state: Pick<TrackerState, "activeRun" | "keywords"
   return rankFailure(state.newestRun, timeZone, now);
 }
 
-/** Progress of a run in flight, a failed newest check, or the last finished check. */
-export async function RunStatus({ state, resultsBelow = true }: { state: TrackerState; /** Whether this page shows the results, or only the runs. */ resultsBelow?: boolean }) {
-  const run = state.activeRun;
+/**
+ * The check under way, as the project home and the Activity panel show it (`readRankRuns`), with the
+ * one thing only a rank check can say: how deep it looks, and that a missing keyword gets another look.
+ * The panel refreshes the page while the check runs. `runs` is newest first. Nothing with none in flight.
+ */
+export function RankRunPanel({ runs }: { runs: readonly RankRun[] }) {
+  const run = runs.find(isInFlight);
+  if (!run) return null;
+  return (
+    <RunPanel runs={readRankRuns(runs)} now={new Date()}>
+      Looking at the top {run.depth} results{run.aiOverview ? ", with Google's AI answers" : ""}. A keyword that comes back missing or far lower is looked up again first, which adds a few minutes more.
+    </RunPanel>
+  );
+}
+
+/**
+ * A run in flight, a failed newest check, or the last finished check's positions no look confirmed.
+ * `runs`: the project's newest runs when the page has them already, so the panel doesn't read them again.
+ */
+export async function RunStatus({ state, resultsBelow = true, runs }: { state: TrackerState; /** Whether this page shows the results, or only the runs. */ resultsBelow?: boolean; runs?: readonly RankRun[] }) {
   const timeZone = await currentTimeZone();
-  if (run) {
-    return (
-      <div className="mb-4">
-        <Callout title={run.status === "posting" ? "Posting check…" : "Check running"}>
-          {run.status === "posting"
-            ? "Sending your keywords to Google."
-            : `${run.tasksDone} of ${run.tasksTotal} keywords checked (top ${run.depth} results${run.aiOverview ? ", with AI answers" : ""}). This usually takes a few minutes, and results appear as they arrive. A keyword that comes back missing or far lower is looked up again first, which adds a few minutes more. Reload to update.`}
-        </Callout>
-      </div>
-    );
-  }
+  // Only read when a check is in flight: every other state is already in `state`.
+  if (state.activeRun) return <RankRunPanel runs={runs ?? (await listRuns({ workspaceId: state.settings.workspaceId, projectId: state.settings.projectId }, 12))} />;
   const failure = state.place.current ? pageFailure(latestFailure(state, timeZone), (await checkGate(state.settings.workspaceId))("rank", state.settings.projectId)) : null;
   if (failure) {
     // The newest day with results from this place, the one the sentence says. A check from before a move isn't results here.
@@ -165,4 +177,19 @@ export function lastCheckedLabel(state: Pick<TrackerState, "activeRun" | "dates"
   if (!run) return checking ?? `Not checked yet, first check at ${zonedJobTime("06:00", timeZone)}`;
   if (checking) return `${checking} · last updated ${formatDateTimeZoned(run.finishedAt ?? run.createdAt, timeZone)}`;
   return `${failed ? "Last good check" : "Updated"} ${formatDateTimeZoned(run.finishedAt ?? run.createdAt, timeZone)}`;
+}
+
+/**
+ * The quiet line under the tabs: where the checks search from, anything the page adds (`items`), when
+ * results last landed, and when the next check runs. The next check is only promised when one will
+ * run: the schedule is on, the plan checks rankings, and the place on screen is the one searched now.
+ */
+export async function RankStatusLine({ state, items = [] }: { state: TrackerState; items?: readonly (string | null | false | undefined)[] }) {
+  const [ws, timeZone] = await Promise.all([currentWorkspace(), currentTimeZone()]);
+  const free = isFree(ws);
+  const tracking = state.keywords.some((k) => k.active);
+  const checked = free && !state.lastRun ? "Not checked on the Free plan" : lastCheckedLabel(state, timeZone);
+  // Before the first check the label already says when it runs.
+  const next = !tracking || free || !state.place.current || !state.lastRun ? null : state.settings.enabled ? `Checked daily at ${zonedJobTime(JOB_SCHEDULE["rank.schedule"].rhythm.at, timeZone)}` : "Scheduled checks are off";
+  return <StatusLine items={[`Google ${state.place.name}`, ...items, checked, next]} />;
 }

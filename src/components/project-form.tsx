@@ -24,6 +24,7 @@ export function ProjectForm({
   project,
   submitLabel,
   withCompetitors = false,
+  competitorsHint,
   googleChoices,
   analyticsChoices,
   next,
@@ -33,13 +34,15 @@ export function ProjectForm({
   project?: Project;
   submitLabel: string;
   withCompetitors?: boolean;
+  /** Under the competitors box: why it can be left empty here. */
+  competitorsHint?: string;
   /** Offers the account's Search Console and Analytics properties for the address typed. Streams in, so the form never waits for Google. */
   googleChoices?: Promise<GoogleChoices>;
   /** PostHog and Plausible beside GA4, behind one Analytics switch. Streams in like `googleChoices`. */
   analyticsChoices?: Promise<OtherSourceChoices>;
   /** A second submit, shown first, that goes on to something once the project exists: `next=setup` opens the guided setup. */
   next?: { label: string; value: string };
-  /** One line under the buttons saying what each one does. */
+  /** One sentence under the buttons saying what the main one does. */
   hint?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
@@ -174,6 +177,7 @@ export function ProjectForm({
         <Label>
           Competitors <span className="font-normal text-muted">(optional, one website per line)</span>
           <Textarea name="competitors" rows={4} defaultValue={typed?.competitors} placeholder={"e.g. a-rival.com\nanother-rival.com"} />
+          {competitorsHint && <span className="text-xs font-normal text-muted">{competitorsHint}</span>}
         </Label>
       )}
       <div className="flex flex-col gap-2">

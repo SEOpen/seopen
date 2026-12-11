@@ -14,7 +14,7 @@ export function newProjectDescription(ws: BillingWorkspace): string {
   return `Add a site to track, and link its Search Console and its Analytics: ${list}.`;
 }
 
-/** What the new project form offers: a button that goes on to something after creating, the plain submit, and a line saying what each does. */
+/** What the new project form offers: a button that goes on to something after creating, the plain submit, and one sentence saying what the main button does. */
 export interface NewProjectChoices {
   /** Shown first, as the main button. Its value goes to the action as `next`. */
   next: { label: string; value: "setup" | "audit" } | null;
@@ -36,12 +36,12 @@ export function newProjectChoices(free: boolean, auditPages: number, auditBlocke
     return {
       next: { label: "Create and audit", value: "audit" },
       submitLabel: "Just create it",
-      hint: `Create and audit starts the site audit right away, up to ${formatNumber(auditPages)} pages, which is the Free plan's audit for this week. Site audit shows it as it runs. Just create it opens the project without starting anything.`,
+      hint: `Create and audit starts the site audit right away, up to ${formatNumber(auditPages)} pages, which is the Free plan's audit for this week; Just create it opens the project without starting anything.`,
     };
   }
   return {
     next: { label: "Create and suggest a setup", value: "setup" },
     submitLabel: "Just create it",
-    hint: `Suggest a setup reads your homepage and public search data, then lists competitors, keywords and AI prompts for you to tick. It doesn't read your Search Console or Analytics. Nothing is added until you click Apply, and ${SETUP_COST}. Just create it opens an empty project you fill in yourself.`,
+    hint: `Create and suggest a setup proposes competitors, keywords and AI prompts for you to tick: it doesn't read your Search Console or Analytics, nothing is added until you click Apply, and ${SETUP_COST}.`,
   };
 }

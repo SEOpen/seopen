@@ -33,14 +33,18 @@ function HelpLink({ href, className }: { href: string; className: string }) {
  * `helpHref` adds a quiet link: at the end of the row outside the part that scrolls, or on a phone,
  * where it would take room from the tabs, at the far end of the part that scrolls.
  */
-export function Tabs({ tabs, helpHref }: { tabs: { href: string; label: string }[]; helpHref?: string | null }) {
+export function Tabs({ tabs, helpHref }: { tabs: { href: string; label: string; also?: readonly string[] }[]; helpHref?: string | null }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
   // The longest tab path that prefixes the pathname wins, so /keywords/lists/3 highlights "Lists", not "Overview".
-  const activeHref = tabs
-    .map((t) => t.href.split("?")[0])
-    .filter((h) => pathname === h || pathname.startsWith(`${h}/`))
-    .sort((a, b) => b.length - a.length)[0];
+  const holds = (h: string) => pathname === h || pathname.startsWith(`${h}/`);
+  // A detail page whose address isn't under its list's (`also`) lights the list's tab, ahead of the row's first tab, which every path is under.
+  const activeHref =
+    tabs.find((t) => (t.also ?? []).some(holds))?.href.split("?")[0] ??
+    tabs
+      .map((t) => t.href.split("?")[0])
+      .filter(holds)
+      .sort((a, b) => b.length - a.length)[0];
   const navRef = useRef<HTMLElement>(null);
 
   // Sets the row's own scroll rather than calling scrollIntoView, which also moves the page when the row is off-screen, as after going back.
@@ -100,7 +104,7 @@ export function Tabs({ tabs, helpHref }: { tabs: { href: string; label: string }
 }
 
 /** Tabs with the Suspense they need: they read the query, so the static shell can't wait for them. The row's first tab says which part of the Guide it links to. */
-export function ModuleTabs({ tabs }: { tabs: { href: string; label: string }[] }) {
+export function ModuleTabs({ tabs }: { tabs: { href: string; label: string; also?: readonly string[] }[] }) {
   return (
     <Suspense fallback={<TabsPlaceholder />}>
       <Tabs tabs={tabs} helpHref={docsHelpHref(tabs[0]?.href)} />

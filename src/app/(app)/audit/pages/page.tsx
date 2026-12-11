@@ -6,12 +6,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
-import { formatDateTime, formatNumber } from "@/lib/format";
+import { StatusLine } from "@/components/ui/status-line";
+import { formatNumber } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone } from "@/lib/workspace/current";
-import { filledColumns, pageStats, pagesFigures, pagesSentence } from "@/modules/audit/brief";
+import { crawlLine, filledColumns, pageStats, pagesFigures, pagesSentence } from "@/modules/audit/brief";
 import { AuditTabs, FilterScroll, first, qs } from "@/modules/audit/components/bits";
+import { CrawlRun } from "@/modules/audit/components/crawl-run";
 import { crawlPages, issueRows, resolveCrawl } from "@/modules/audit/queries";
 import { STATUS_CLASSES, statusClass } from "@/modules/audit/status";
 
@@ -23,14 +25,17 @@ export default async function CrawledPages({ searchParams }: PageProps<"/audit/p
   const sp = await searchParams;
   const status = first(sp.status);
   const crawlParam = first(sp.crawl);
-  const [{ crawl }, timeZone] = await Promise.all([resolveCrawl(projectScope(project), crawlParam), currentTimeZone()]);
+  const scope = projectScope(project);
+  const description = `Every URL the crawl reached on ${project.domain}, with how it answered and what the crawl read on it.`;
+  const [{ crawl }, timeZone] = await Promise.all([resolveCrawl(scope, crawlParam), currentTimeZone()]);
 
   if (!crawl) {
     return (
       <>
-        <PageHeader title="Site audit" description={`Pages crawled on ${project.domain}.`} />
+        <PageHeader title="Crawled pages" description={description} />
         <AuditTabs />
-        <EmptyState title="No finished crawl yet" description="Pages show here after the first crawl finishes." action={<ButtonLink href="/audit#new-crawl">Start a crawl</ButtonLink>} />
+        <CrawlRun scope={scope} />
+        <EmptyState title="No finished crawl yet" description="After a crawl, every URL it reached is listed here with its status, title, word count, links and load time." action={<ButtonLink href="/audit/crawls">Start a crawl</ButtonLink>} />
       </>
     );
   }
@@ -52,8 +57,10 @@ export default async function CrawledPages({ searchParams }: PageProps<"/audit/p
 
   return (
     <>
-      <PageHeader title="Site audit" description={`${formatNumber(all.length)} URLs on ${project.domain} · crawl of ${formatDateTime(crawl.finishedAt, timeZone)}`} />
+      <PageHeader title="Crawled pages" description={description} />
       <AuditTabs />
+      <StatusLine items={[crawlLine(crawl, timeZone)]} />
+      <CrawlRun scope={scope} />
       <Briefing sentence={pagesSentence(stats, crawl, timeZone)}>
         {pagesFigures(stats, crawl, timeZone, { redirects: `/audit/pages${qs({ crawl: crawlParam, status: "3xx" })}` }).map((f) => (
           <FigureView key={f.id} data={f} />
@@ -82,12 +89,12 @@ export default async function CrawledPages({ searchParams }: PageProps<"/audit/p
             { key: "url", label: "URL", format: "url" as const },
             { key: "statusCode", label: "Status", format: "number" as const, width: 64 },
             { key: "title", label: "Title" },
-            { key: "issueCount", label: "Issues", format: "number" as const },
-            { key: "depth", label: "Depth", format: "number" as const },
-            { key: "wordCount", label: "Words", format: "number" as const },
-            { key: "internalLinksIn", label: "Links in", format: "number" as const },
-            { key: "internalLinksOut", label: "Links out", format: "number" as const },
-            { key: "loadTimeMs", label: "Load (ms)", format: "number" as const },
+            { key: "issueCount", label: "Issues", format: "number" as const, help: "How many checks this URL failed in the crawl: errors, warnings and notices together." },
+            { key: "depth", label: "Depth", format: "number" as const, help: "Clicks from the homepage to this page, as the crawler counted them." },
+            { key: "wordCount", label: "Words", format: "number" as const, help: "Words of plain text the crawler read on the page." },
+            { key: "internalLinksIn", label: "Links in", format: "number" as const, help: "Links pointing at this page that the crawler counted." },
+            { key: "internalLinksOut", label: "Links out", format: "number" as const, help: "Links on this page to other pages of the site." },
+            { key: "loadTimeMs", label: "Load (ms)", format: "number" as const, help: "How long the page took to load for the crawler, in milliseconds. One reading, not what visitors get." },
             { key: "indexableLabel", label: "Indexable", format: "badge" as const },
           ],
           rows,

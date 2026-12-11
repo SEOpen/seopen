@@ -19,13 +19,9 @@ describe("aioCoverage", () => {
 });
 
 describe("promptsDescription", () => {
-  it("says how often the prompts are asked, and what that costs where costs show", () => {
-    expect(promptsDescription(3, { free: false, monthlyUsd: null })).toBe("3 active prompts · checked weekly");
-    expect(promptsDescription(1, { free: false, monthlyUsd: 1.234 })).toBe("1 active prompt · ≈ $1.23/month at the weekly schedule, the mentions check included");
-  });
-
-  it("promises no weekly check on Free, which asks no AI questions", () => {
-    expect(promptsDescription(3, { free: true, monthlyUsd: null })).toBe("3 active prompts · not checked on the Free plan");
+  it("says how many prompts are asked, and what that costs where costs show", () => {
+    expect(promptsDescription(3, null)).toBe("3 active prompts");
+    expect(promptsDescription(1, 1.234)).toBe("1 active prompt · ≈ $1.23/month at the weekly schedule, the mentions check included");
   });
 });
 

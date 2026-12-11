@@ -2,18 +2,20 @@ import { DataTable } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
 import { projectScope } from "@/lib/workspace";
-import { breakdownFigures, breakdownSentence, gscSource } from "@/modules/google/brief";
+import { breakdownFigures, breakdownSentence } from "@/modules/google/brief";
 import { countryName, deviceName } from "@/modules/google/countries";
 import { gscBreakdownRows } from "@/modules/google/data";
 import { GscBriefing, gscContext } from "@/modules/google/ui/context";
 import { describePeriods, PeriodControls } from "@/modules/google/ui/period";
-import { GscTabs } from "@/modules/google/ui/status";
+import { GscStatus, GscTabs } from "@/modules/google/ui/status";
 
-export const metadata = { title: "Countries & devices · Search Console" };
+export const metadata = { title: "Countries and devices · Search Console" };
+
+const PAGE = { title: "Countries and devices", description: "Where your Google Search clicks come from, by device and by country." };
 
 export default async function CountriesDevicesPage({ searchParams }: PageProps<"/gsc/countries-devices">) {
   const sp = await searchParams;
-  const ctx = await gscContext(sp);
+  const ctx = await gscContext(sp, PAGE);
   if (!ctx.ready) return ctx.view;
   const { project, periods, choice, data } = ctx;
   const [countryRows, deviceRows] = await Promise.all([
@@ -28,7 +30,7 @@ export default async function CountriesDevicesPage({ searchParams }: PageProps<"
     { key: "name", label },
     { key: "clicks", label: "Clicks", format: "number" as const },
     { key: "share", label: "Share", format: "pct" as const },
-    ...(cmp ? [{ key: "clicksChange", label: "Change", format: "pct" as const }] : []),
+    ...(cmp ? [{ key: "clicksChange", label: "Clicks change, %", format: "pct" as const, help: "The change in clicks against the compare period, as a percent of the clicks then. Empty where there were no clicks then. Queries and Pages show the same change as a count." }] : []),
     { key: "impressions", label: "Impressions", format: "number" as const },
     { key: "ctr", label: "CTR", format: "pct" as const },
     { key: "position", label: "Position", format: "position" as const },
@@ -36,8 +38,9 @@ export default async function CountriesDevicesPage({ searchParams }: PageProps<"
 
   return (
     <>
-      <PageHeader title="Search Console" description={gscSource(project.gscProperty, data.last)} actions={<PeriodControls path="/gsc/countries-devices" sp={sp} choice={choice} />} />
+      <PageHeader {...PAGE} actions={<PeriodControls path="/gsc/countries-devices" sp={sp} choice={choice} />} />
       <GscTabs />
+      <GscStatus project={project} last={data.last} />
       <GscBriefing sentence={breakdownSentence(devices, countries, win)} figures={breakdownFigures(devices, countries, win)} />
       <Section title="Devices" description={describePeriods(periods)} className="mt-6">
         <DataTable searchable={false} filename={`${project.domain}-devices`} columns={columns("Device")} rows={devices} />

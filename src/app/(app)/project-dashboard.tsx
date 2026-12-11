@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { ModuleRow, ModuleRows, ModuleView, type AnyDashboardModule } from "@/components/ui/module-card";
 import { PageHeader } from "@/components/ui/page-header";
+import { StatusLine } from "@/components/ui/status-line";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { RetryButton } from "@/components/ui/retry-button";
 import { RunList } from "@/components/ui/run-list";
@@ -29,6 +30,9 @@ import { alertCounts, listAlerts } from "@/modules/alerts/queries";
 import type { AuditDashboardData } from "@/modules/audit/dashboard";
 import { fixResultLines, fixSummary, listFixes } from "@/modules/fixes/queries";
 import { loadRuns } from "./activity-load";
+import { statusCounts } from "@/modules/ai/action-list";
+import { getAiActions } from "@/modules/ai/data";
+import { indexingView } from "@/modules/indexing/data";
 import { buildAttention } from "./attention";
 import { ClicksPanel } from "./clicks-panel";
 import { buildHeadlines, HEADLINE_MODULES, scheduleRows, waitingEmpty } from "./dashboard-headlines";
@@ -57,26 +61,27 @@ export async function ProjectDashboard({ project }: { project: Project }) {
   const comps = await listCompetitors(projectScope(project));
   return (
     <>
-      <PageHeader
-        title="Overview"
-        description={
-          <>
-            {project.name !== project.domain && <>{project.name} · </>}
-            <a
-              href={`https://${project.domain}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`${project.domain} (opens in a new tab)`}
-              className={cn("inline-flex min-h-6 items-center gap-1 align-middle text-accent underline-offset-3 hover:underline", linkFocus)}
-            >
-              {project.domain}
-              <ExternalLink aria-hidden className="size-3" strokeWidth={1.5} />
-            </a>{" "}
-            · {trackedPlaceName(project)} · {comps.length} competitor{comps.length === 1 ? "" : "s"}
-          </>
-        }
+      <PageHeader title="Overview" description="What is running, what needs attention and what changed, for this project." />
+      <StatusLine
+        items={[
+          <a
+            key="site"
+            href={`https://${project.domain}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${project.domain} (opens in a new tab)`}
+            className={cn("inline-flex min-h-6 items-center gap-1 align-middle text-accent underline-offset-3 hover:underline", linkFocus)}
+          >
+            {project.domain}
+            <ExternalLink aria-hidden className="size-3" strokeWidth={1.5} />
+          </a>,
+          `Rankings searched from ${trackedPlaceName(project)}`,
+          <Link key="competitors" href="/competitors" className={cn("underline-offset-3 hover:text-fg hover:underline", linkFocus)}>
+            {comps.length} competitor{comps.length === 1 ? "" : "s"}
+          </Link>,
+        ]}
       />
-      <Suspense fallback={<PageSkeleton header={false} label="Loading overview" />}>
+      <Suspense fallback={<PageSkeleton header={false} shape="home" label="Loading overview" />}>
         <Modules project={project} />
       </Suspense>
     </>
@@ -138,16 +143,23 @@ async function Modules({ project }: { project: Project }) {
   const locked = first ? !!(await projectActionRefusal(projectScope(project))) : false;
   const schedule = scheduleRows(results, timeZone, { free, searchConsole: !!project.gscProperty });
   const auditData = loaded.find(({ module }) => module.id === "audit")?.data as AuditDashboardData | undefined;
+  // Each is asked only where its own page would show it: what the fixes did is on paid plans, the indexing list
+  // needs Search Console connected and on the plan, and AI visibility actions need AI visibility on the plan.
+  const [fixResults, toIndex, openAiActions] = await Promise.all([
+    canSeeFixReports(billing) ? guarded("what the fixes did", () => fixResultLines(scope), []) : [],
+    project.gscProperty && rules.planIncludes(billing, "google") ? guarded("pages to request indexing for", async () => (await indexingView(scope)).toRequest.length, 0) : 0,
+    rules.planIncludes(billing, "ai") ? guarded("open AI visibility actions", async () => statusCounts((await getAiActions(project)).prompts).open, 0) : 0,
+  ]);
   const attention = buildAttention({
     failed: looking.map(({ module, failure }) => ({ id: module.id, label: module.label, failure })),
     alerts: { open: openAlerts.map((a) => ({ id: a.id, title: a.title, detail: a.detail, urgent: a.urgent, href: `/projects/${project.id}/alerts/${a.id}` })), total: alertTotals.open, href: `/projects/${project.id}/alerts` },
     errorsUp: auditData?.changes?.errors ?? null,
     fixes: { top: topFixes.rows.map((f) => fixSummary(f)).map((f) => ({ id: f.id, title: f.title, path: f.path, issue: f.issue })), total: topFixes.total },
+    toIndex,
+    aiActions: openAiActions,
     // Before anything is set up the first-run panel offers Search Console itself.
     searchConsoleConnected: !!project.gscProperty || nothingYet,
   });
-  // What the fixes did is on paid plans, as it is on the Fixes page.
-  const fixResults = canSeeFixReports(billing) ? await guarded("what the fixes did", () => fixResultLines(scope), []) : [];
   const working = watched(runs).length > 0;
   // A crawl in flight counts as loaded data with no finished crawl behind it, so "nothing yet" alone
   // misses the commonest first run: guided setup starts a crawl by default. This asks for a finished result.
@@ -247,7 +259,7 @@ async function Modules({ project }: { project: Project }) {
                   <li key={line.sentence}>{line.sentence}</li>
                 ))}
               </ul>
-              <Link href="/fixes?status=done" className={cn("mt-2 inline-flex min-h-6 items-center gap-1 text-xs font-medium text-accent", inlineLink)}>
+              <Link href="/fixes/done" className={cn("mt-2 inline-flex min-h-6 items-center gap-1 text-xs font-medium text-accent", inlineLink)}>
                 Every fix and its result
                 <ArrowRight aria-hidden className="size-3.5" strokeWidth={1.5} />
               </Link>

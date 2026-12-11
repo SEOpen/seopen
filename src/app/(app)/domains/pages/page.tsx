@@ -9,8 +9,9 @@ import { ModuleTabs } from "@/components/ui/tabs";
 import { locationName } from "@/lib/dataforseo/locations";
 import { formatNumber } from "@/lib/format";
 import { pagesFigures, pagesSentence } from "@/modules/domains/brief";
-import { DomainBriefing, DomainSource } from "@/modules/domains/components/brief-view";
+import { DomainBriefing, DomainStatus } from "@/modules/domains/components/brief-view";
 import { DomainEmpty } from "@/modules/domains/components/domain-empty";
+import { DomainStart } from "@/modules/domains/components/domain-start";
 import { domainContext, domainTabs, holdToQuote, lookupOf, type DomainContext } from "@/modules/domains/context";
 import { PAGES_LIMIT, pagesSpec, priceQuote } from "@/modules/domains/requests";
 import { pageRows, sectionRows, withData } from "@/modules/domains/transform";
@@ -20,6 +21,13 @@ import { loadOnce, peek, settle } from "@/modules/keywords/dfs";
 import { href } from "@/modules/keywords/market";
 
 export const metadata = { title: "Top pages" };
+
+// What the lookup puts on this page, for the start of it.
+const SHOWS = [
+  `The domain's top ${PAGES_LIMIT} pages by estimated Google traffic, with how many keywords each ranks for.`,
+  "Each page's share of the site's traffic and what its clicks would cost as ads.",
+  "The same pages added up by their first folder, which shows the kinds of page that earn the traffic.",
+];
 
 const COLUMNS: ColumnSpec[] = [
   { key: "url", label: "Page", format: "url" },
@@ -53,19 +61,22 @@ export default async function PagesPage({ searchParams }: PageProps<"/domains/pa
 
   return (
     <>
-      <PageHeader
-        title="Domain research"
-        description={c.q ? <DomainSource text={`The pages of ${c.q} that earn the most estimated Google traffic in ${location}.`} loads={() => [loadPages(c)]} /> : `The pages of a domain that earn the most estimated Google traffic in ${location}.`}
-        actions={c.q && !c.free ? form : undefined}
-      />
+      <PageHeader title="Top pages" description="The pages of a domain that earn the most estimated Google traffic, and the sections of the site they sit in." actions={c.q && !c.free ? form : undefined} />
       <ModuleTabs tabs={domainTabs(c.q, c.m.locationCode)} />
+      <DomainStatus items={[c.q, location, "Kept 7 days"]} loads={c.q ? () => [loadPages(c)] : undefined} />
       {/* Free has no research credits: it's told what Starter adds instead of offered a lookup it would refuse. */}
       {c.free && (!c.q || cost > 0) ? (
         <PlanFeature module="domains" />
       ) : !c.q ? (
-        <DomainEmpty invalid={c.invalid} title="Pick a domain" description="Enter a domain to see its top pages." action={form} />
+        <>
+          <DomainEmpty invalid={c.invalid} title="Pick a domain" description="Enter a domain to see its top pages. The price is on the button, and nothing is spent until you press it." action={form} />
+          <DomainStart c={c} path="/domains/pages" shows={SHOWS} />
+        </>
       ) : cost > 0 && !c.run ? (
-        <RunPrompt title={`Look up the pages of ${c.q}`} description={`Top ${PAGES_LIMIT} pages by traffic, saved for 7 days.`} href={href("/domains/pages", { q: c.q, loc: c.m.locationCode, run: 1 })} costUsd={cost} ceiling refused={c.refused} />
+        <>
+          <RunPrompt title={`Look up the pages of ${c.q}`} description={`Top ${PAGES_LIMIT} pages by traffic. You pay per row returned.`} href={href("/domains/pages", { q: c.q, loc: c.m.locationCode, run: 1 })} costUsd={cost} ceiling refused={c.refused} />
+          <DomainStart c={c} path="/domains/pages" shows={SHOWS} />
+        </>
       ) : (
         <Suspense fallback={<PageSkeleton header={false} />}>
           <Pages c={c} />

@@ -1,11 +1,11 @@
 import { NoProject } from "@/components/require-project";
 import { ActionForm } from "@/components/ui/action-form";
-import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { locationName } from "@/lib/dataforseo/locations";
 import { OpError } from "@/lib/ops";
 import { getCurrentProject } from "@/lib/projects";
@@ -28,10 +28,21 @@ const FROM: Record<string, string> = {
 
 const HELP: Record<PageType, string> = {
   guide: "An article that answers the search.",
-  vs: "Two things side by side. Y defaults to your first tracked competitor.",
+  vs: "Two things side by side. The second defaults to your first tracked competitor.",
   alternatives: "5 to 8 options, never your own site first, one real drawback each.",
   best: "A short list of picks for one kind of buyer.",
   pricing: "What something costs, every price with the date it was checked.",
+};
+
+/**
+ * What the page type's X and Y are, in words. The letters stay beside the words because the page types
+ * are named with them ("X vs Y", "Best X for Y") and so are the reasons a brief can't be made.
+ */
+const SUBJECT: Record<Exclude<PageType, "guide">, { x: string; y?: string; yPlaceholder?: string }> = {
+  vs: { x: "First side (X)", y: "Second side (Y)", yPlaceholder: "Your first tracked competitor when left empty" },
+  alternatives: { x: "Alternatives to (X)" },
+  best: { x: "What is being picked (X)", y: "Who it is for (Y)", yPlaceholder: "Such as small teams" },
+  pricing: { x: "Whose pricing (X)" },
 };
 
 export default async function NewBriefPage({ searchParams }: PageProps<"/content/briefs/new">) {
@@ -61,11 +72,8 @@ export default async function NewBriefPage({ searchParams }: PageProps<"/content
 
   return (
     <>
-      <BackLink href="/content/briefs">Content briefs</BackLink>
-      <PageHeader
-        title="New content brief"
-        description={`What a page for one keyword should cover, from the live top 10 and keyword data in ${locationName(project.locationCode)}, and ${project.name}'s own Search Console and audit data. It never writes the article.`}
-      />
+      <PageHeader title="New content brief" description={`What a page for one keyword should cover on ${project.name}: a brief, never the article itself.`} />
+      <StatusLine items={[`The live top 10 and keyword data in ${locationName(project.locationCode)}`, `${project.name}'s Search Console and site audit`]} />
       {from && <p className="mb-4 text-sm text-secondary">{from}</p>}
 
       <form action="/content/briefs/new" className="grid max-w-2xl gap-4">
@@ -87,13 +95,13 @@ export default async function NewBriefPage({ searchParams }: PageProps<"/content
         {pageType !== "guide" && (
           <div className="grid gap-4 @2xl/main:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label htmlFor="x">X</Label>
+              <Label htmlFor="x">{SUBJECT[pageType].x}</Label>
               <Input id="x" name="x" defaultValue={quote?.x ?? x} maxLength={120} placeholder="Read from the keyword when left empty" />
             </div>
-            {(pageType === "vs" || pageType === "best") && (
+            {SUBJECT[pageType].y && (
               <div className="grid gap-1.5">
-                <Label htmlFor="y">Y</Label>
-                <Input id="y" name="y" defaultValue={quote?.y ?? y} maxLength={120} placeholder={pageType === "vs" ? "Your first tracked competitor when left empty" : "Who it's for"} />
+                <Label htmlFor="y">{SUBJECT[pageType].y}</Label>
+                <Input id="y" name="y" defaultValue={quote?.y ?? y} maxLength={120} placeholder={SUBJECT[pageType].yPlaceholder} />
               </div>
             )}
           </div>

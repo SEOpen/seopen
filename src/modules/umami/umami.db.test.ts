@@ -59,7 +59,8 @@ const { decrypt } = await import("@/lib/crypto");
 const { connectionProblems, syncProblems } = await import("@/lib/admin/health");
 const { analyticsData } = await import("@/lib/mcp/data");
 const { default: Ga4Page } = await import("@/app/(app)/analytics/page");
-const { PageHeader } = await import("@/components/ui/page-header");
+const { EmptyState } = await import("@/components/ui/empty-state");
+const { AnalyticsSourceCards } = await import("@/modules/analytics-source/ui/source-cards");
 const { connectUmami, disconnectUmami, setUmamiSite } = await import("./actions");
 const { getUmamiConnectionInfo, saveUmamiAccount } = await import("./account");
 const { fixtureUmamiApis, liveUmamiApis } = await import("./api");
@@ -124,8 +125,11 @@ const elementsIn = (node: ReactNode): Element[] => {
   return [element, ...elementsIn(element.props.children)];
 };
 const analyticsPage = async () => elementsIn(await Ga4Page({ searchParams: Promise.resolve({}) } as never));
+/** The cards of the sources that aren't Google's, as the project's Connections tab shows them: the gate decides what is there. */
+const sourceCards = async () => elementsIn(await AnalyticsSourceCards({ project: state.project as never }));
 const shows = (page: Element[], component: unknown) => page.some((e) => e.type === component);
-const headerLine = (page: Element[]) => page.find((e) => e.type === PageHeader)?.props.description;
+/** What Analytics says with no source picked: the sources on offer. */
+const offerLine = (page: Element[]) => page.find((e) => e.type === EmptyState)?.props.description;
 
 describe("umamiOpen", () => {
   it("is open to the internal plan and no other", () => {
@@ -160,22 +164,23 @@ describe.skipIf(!ready)("Umami", () => {
       expect((await projectRow(project.id)).umamiSite).toBeNull();
     });
 
-    it("shows nothing of Umami on the Analytics page", async () => {
+    it("shows nothing of Umami on the Analytics page or among the Connections cards", async () => {
       process.env.SEOPEN_UMAMI_FIXTURES = "1";
       await seed("starter");
       const page = await analyticsPage();
-      expect(shows(page, UmamiPanel)).toBe(false);
+      const cards = await sourceCards();
+      expect(shows(cards, UmamiPanel)).toBe(false);
       expect(shows(page, UmamiNotices)).toBe(false);
-      expect(shows(page, UmamiStop)).toBe(false);
-      expect(headerLine(page)).not.toMatch(/Umami/);
+      expect(shows(cards, UmamiStop)).toBe(false);
+      expect(offerLine(page)).not.toMatch(/Umami/);
     });
 
     it("lets a project already on Umami stop using it, and offers only that", async () => {
       process.env.SEOPEN_UMAMI_FIXTURES = "1";
       const { project } = await seed("starter", { umamiSite: SITE.id });
-      const page = await analyticsPage();
-      expect(shows(page, UmamiPanel)).toBe(false);
-      expect(shows(page, UmamiStop)).toBe(true);
+      const cards = await sourceCards();
+      expect(shows(cards, UmamiPanel)).toBe(false);
+      expect(shows(cards, UmamiStop)).toBe(true);
       process.env.SEOPEN_UMAMI_FIXTURES = "0";
       const fetchMock = stubCloud();
       await expect(setUmamiSite(project.id, form({ umamiSite: "" }))).resolves.toBeUndefined();
@@ -273,12 +278,11 @@ describe.skipIf(!ready)("Umami", () => {
       expect(await accountRow(ws.id)).toBeUndefined();
     });
 
-    it("offers its panel on the Analytics page, beside the others", async () => {
+    it("offers its panel among the Connections cards, beside the others, and names it on Analytics", async () => {
       process.env.SEOPEN_UMAMI_FIXTURES = "1";
       await seed("internal");
-      const page = await analyticsPage();
-      expect(shows(page, UmamiPanel)).toBe(true);
-      expect(headerLine(page)).toMatch(/GA4, PostHog, Plausible or Umami/);
+      expect(shows(await sourceCards(), UmamiPanel)).toBe(true);
+      expect(offerLine(await analyticsPage())).toMatch(/GA4, PostHog, Plausible or Umami/);
     });
   });
 

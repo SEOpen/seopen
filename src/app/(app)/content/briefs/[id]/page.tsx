@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { NoProject } from "@/components/require-project";
 import { ActionForm } from "@/components/ui/action-form";
-import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
@@ -12,6 +11,7 @@ import { FigureStrip, FigureView } from "@/components/ui/figure";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { formatDate, formatNumber } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
 import { projectScope } from "@/lib/workspace";
@@ -51,15 +51,22 @@ export default async function BriefPage({ params }: PageProps<"/content/briefs/[
 
   return (
     <>
-      <BackLink href="/content/briefs">Content briefs</BackLink>
       <PageHeader
-        title={`Brief: ${view.keyword}`}
-        description={`${PAGE_TYPE_LABEL[brief.template.pageType]}${subject ? ` (${subject})` : ""} for ${project.name}, ${brief.market.name}. Created ${day(brief.createdAt)}, ${view.creditsSpent ? `${rules.creditsText(view.creditsSpent)} spent` : `${rules.hasPlans ? `no ${rules.researchNoun}` : "nothing"} spent`}. A brief, never the article: write the page in your own words.`}
+        title={view.keyword}
+        description={`A content brief for a page on ${project.name}: what it should cover, never the article itself, which is yours to write in your own words.`}
         actions={
           <a href={`/content/briefs/${view.id}/markdown`} className="text-sm text-accent underline-offset-3 hover:underline" download>
             Download Markdown
           </a>
         }
+      />
+      <StatusLine
+        items={[
+          `${PAGE_TYPE_LABEL[brief.template.pageType]}${subject ? ` (${subject})` : ""}`,
+          brief.market.name,
+          `Created ${day(brief.createdAt)}`,
+          view.creditsSpent ? `${rules.creditsText(view.creditsSpent)} spent` : `${rules.hasPlans ? `No ${rules.researchNoun}` : "Nothing"} spent`,
+        ]}
       />
 
       {missing.length > 0 ? (

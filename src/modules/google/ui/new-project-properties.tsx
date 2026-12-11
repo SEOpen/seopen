@@ -146,7 +146,7 @@ export function NewProjectProperties({
           <p className="text-xs text-muted">Connect Google above to pick a Google Analytics property.</p>
         ) : (
           <p className="text-xs text-muted">
-            {source} isn&apos;t connected yet. Connect it on the project&apos;s Analytics page after creating it, then pick its {source === "PostHog" ? "project" : source === "Umami" ? "website" : "site"} there.
+            {source} isn&apos;t connected yet. Connect it in the project&apos;s Settings, under Connections, after creating it, then pick its {source === "PostHog" ? "project" : source === "Umami" ? "website" : "site"} there.
           </p>
         )}
       </div>

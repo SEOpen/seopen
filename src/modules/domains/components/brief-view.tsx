@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { Briefing } from "@/components/ui/briefing";
 import { FigureView, type FigureData } from "@/components/ui/figure";
+import { StatusLine } from "@/components/ui/status-line";
 import { formatShortDate } from "@/lib/format";
 import { currentTimeZone } from "@/lib/workspace/current";
 import { settle, type Loaded } from "@/modules/keywords/dfs";
@@ -17,21 +18,28 @@ export function DomainBriefing({ sentence, figures }: { sentence: ReactNode; fig
   );
 }
 
+type Loads = () => Promise<Loaded<unknown>>[];
+
 /**
- * When the numbers on the page were looked up. Reads the same memoized `loadOnce` calls the page does,
- * so it never adds a paid call: pass `loads` only where the page itself would make them. With several,
- * the oldest date, so it can't overstate how fresh the page is.
+ * When the numbers on the page were looked up, in words. Reads the same memoized `loadOnce` calls the
+ * page does, so it never adds a paid call: pass `loads` only where the page itself would make them. With
+ * several, the oldest date, so it can't overstate how fresh the page is. Null when a load failed: the
+ * page's own sections show the error.
  */
-async function LookedUp({ loads }: { loads: () => Promise<Loaded<unknown>>[] }) {
+async function lookedUp(loads: Loads): Promise<string | null> {
   const settled = await settle(() => Promise.all(loads()));
-  // The page's own sections show the error.
   if (!settled.ok) return null;
   const dates = settled.value.flatMap((l) => (l.state === "ready" && l.fetchedAt ? [new Date(l.fetchedAt).getTime()] : []));
-  if (!dates.length) return <>Not looked up yet.</>;
-  return <>Looked up {formatShortDate(new Date(Math.min(...dates)), await currentTimeZone())}.</>;
+  if (!dates.length) return "Not looked up yet";
+  return `Looked up ${formatShortDate(new Date(Math.min(...dates)), await currentTimeZone())}`;
 }
 
-export function LookedUpNote({ loads }: { loads: () => Promise<Loaded<unknown>>[] }) {
+async function LookedUp({ loads }: { loads: Loads }) {
+  const text = await lookedUp(loads);
+  return text ? <>{text}.</> : null;
+}
+
+export function LookedUpNote({ loads }: { loads: Loads }) {
   return (
     <Suspense fallback={null}>
       <LookedUp loads={loads} />
@@ -39,12 +47,22 @@ export function LookedUpNote({ loads }: { loads: () => Promise<Loaded<unknown>>[
   );
 }
 
-/** The page header's line: where the numbers come from, and how fresh they are once there's something to date. */
-export function DomainSource({ text, loads }: { text: string; loads?: () => Promise<Loaded<unknown>>[] }) {
-  if (!loads) return <>{text}</>;
+type StatusItem = string | null | false | undefined;
+
+async function DatedStatus({ items, loads }: { items: readonly StatusItem[]; loads: Loads }) {
+  return <StatusLine items={[...items, await lookedUp(loads)]} />;
+}
+
+/**
+ * The line under the tabs: whose numbers these are, the market, how long a lookup is kept and, once
+ * there's something to date, when it was looked up. The date waits on the page's own loads, so the
+ * line shows without it first rather than holding the page.
+ */
+export function DomainStatus({ items, loads }: { items: readonly StatusItem[]; loads?: Loads }) {
+  if (!loads) return <StatusLine items={items} />;
   return (
-    <>
-      {text} <LookedUpNote loads={loads} />
-    </>
+    <Suspense fallback={<StatusLine items={items} />}>
+      <DatedStatus items={items} loads={loads} />
+    </Suspense>
   );
 }

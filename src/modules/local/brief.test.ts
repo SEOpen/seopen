@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessLine, comparedStats, keywordMove, localFigures, localSentence, localWaiting, rankDelta, type KeywordReading } from "./brief";
+import { businessLine, businessStatus, comparedStats, listSchedule, keywordMove, localFigures, localSentence, localWaiting, rankDelta, type KeywordReading } from "./brief";
 import { statsFromPoints, type KeywordStats } from "./metrics";
 
 describe("businessLine", () => {
@@ -104,6 +104,22 @@ describe("rankDelta", () => {
     expect(rankDelta(0.4)).toEqual({ text: "0.4 worse", tone: "bad", up: false });
     expect(rankDelta(0)).toMatchObject({ tone: "muted", up: null });
     expect(rankDelta(null)).toBeNull();
+  });
+});
+
+describe("the quiet line", () => {
+  it("says a business's grid, schedule and last check as parts", () => {
+    expect(businessStatus({ gridSize: 5, radiusMiles: 5, everyDays: 7, lastChecked: "Nov 2, 12:00 PM" })).toEqual(["5×5 grid across 5 miles", "Checked every 7 days", "Last check Nov 2, 12:00 PM"]);
+    expect(businessStatus({ gridSize: 3, radiusMiles: 1, everyDays: null, lastChecked: null })).toEqual(["3×3 grid across 1 mile", "Checked when you press Check now", "Not checked yet"]);
+  });
+  it("never says Last check over a failure", () => {
+    expect(businessStatus({ gridSize: 5, radiusMiles: 5, everyDays: 7, lastChecked: "Nov 2, 12:00 PM", failed: true })[2]).toBe("Last good check Nov 2, 12:00 PM");
+    expect(businessStatus({ gridSize: 5, radiusMiles: 5, everyDays: 7, lastChecked: null, failed: true })[2]).toBe("No successful check yet");
+  });
+  it("only promises a weekly check to the businesses that have it on", () => {
+    expect(listSchedule(2, 2, 7)).toBe("Checked every 7 days");
+    expect(listSchedule(1, 3, 7)).toBe("1 of 3 checked every 7 days");
+    expect(listSchedule(0, 3, 7)).toBe("Checked when you press Check now");
   });
 });
 

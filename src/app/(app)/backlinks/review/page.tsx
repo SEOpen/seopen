@@ -2,26 +2,27 @@ import { Suspense } from "react";
 import { ApiError } from "@/components/api-error";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Summary } from "@/components/ui/disclosure";
+import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { currentTimeZone } from "@/lib/workspace/current";
 import { getBacklinks, getReferringDomains, LIST_LIMIT, listDecisions, pendingUsd } from "@/modules/backlinks/api";
 import { freshnessOf, reviewFigures, reviewSentence } from "@/modules/backlinks/brief";
-import { BacklinksHeader, BacklinksInvalid, CostNote, FilterPills, onFreePlan, param, resolveTarget, RunNeeded, wantsRun } from "@/modules/backlinks/header";
-import { buildReview, REVIEW_LABELS, type ReviewLabel } from "@/modules/backlinks/logic";
+import { BacklinksHeader, BacklinksInvalid, CostNote, FilterPills, onFreePlan, param, resolveTarget, RunNeeded, statusPart, targetLabel, wantsRun } from "@/modules/backlinks/header";
+import { buildReview, ELEVATED_SPAM, REVIEW_LABELS, type ReviewLabel } from "@/modules/backlinks/logic";
 import { ReviewTable, type ReviewTableRow } from "@/modules/backlinks/review-table";
 
 export const metadata = { title: "Link review" };
 
-const LEAD = "Linking domains scored with simple, visible rules. Mark the ones to disavow, then download the file.";
+const LEAD = "Linking domains scored for risk with simple, visible rules, so you can mark the ones to disavow and download the file for Google.";
 
 export default async function ToxicPage({ searchParams }: PageProps<"/backlinks/review">) {
   const sp = await searchParams;
   const { target, invalid, project, isProjectDomain, workspaceId } = await resolveTarget(sp.q);
-  if (invalid) return <BacklinksInvalid invalid={invalid} />;
+  if (invalid) return <BacklinksInvalid invalid={invalid} title={"Link review"} description={LEAD} />;
   if (!target) return <NoProject />;
   const l = param(sp.label);
   const label = l === "risky" || l === "review" || l === "ok" || l === "all" ? l : "flagged";
@@ -31,8 +32,8 @@ export default async function ToxicPage({ searchParams }: PageProps<"/backlinks/
     <Suspense
       fallback={
         <>
-          <Header target={target} projectId={projectId} description={LEAD} loading />
-          <PageSkeleton header={false} label="Loading the link review" />
+          <Header target={target} projectId={projectId} status={[target]} loading />
+          <PageSkeleton header={false} shape="report" label="Loading the link review" />
         </>
       }
     >
@@ -41,20 +42,30 @@ export default async function ToxicPage({ searchParams }: PageProps<"/backlinks/
   );
 }
 
-function Header({ target, projectId, description, loading }: { target: string; projectId: number | null; description: string; loading?: boolean }) {
+/**
+ * `disavowCount`: how many domains are marked, once the page has read them. With none marked the file
+ * would be empty, so the button is off and says why. Before the count is known it stays on, as it was.
+ */
+function Header({ target, projectId, status, loading, disavowCount }: { target: string; projectId: number | null; status: readonly (string | null)[]; loading?: boolean; disavowCount?: number | null }) {
   return (
     <>
       <BacklinksHeader
+        title="Link review"
         loading={loading}
-        description={description}
+        description={LEAD}
+        status={status}
         target={target}
         actions={
-          projectId ? (
+          !projectId ? undefined : disavowCount === 0 ? (
+            <Button type="button" variant="secondary" disabled>
+              Download disavow.txt
+            </Button>
+          ) : (
             // A file, not a page: never prefetched, and the browser saves it.
             <ButtonLink href={`/backlinks/review/disavow?project=${projectId}`} prefetch={false} variant="secondary" download>
               Download disavow.txt
             </ButtonLink>
-          ) : undefined
+          )
         }
       />
       {!projectId && (
@@ -76,7 +87,7 @@ async function Review({ target, label, workspaceId, projectId, run }: { target: 
   } catch (e) {
     return (
       <>
-        <Header target={target} projectId={projectId} description={LEAD} />
+        <Header target={target} projectId={projectId} status={[targetLabel(target, projectId != null)]} />
         <ApiError error={e} />
       </>
     );
@@ -84,7 +95,7 @@ async function Review({ target, label, workspaceId, projectId, run }: { target: 
   if ("pending" in domains || "pending" in links) {
     return (
       <>
-        <Header target={target} projectId={projectId} description={`${LEAD} Not loaded yet.`} />
+        <Header target={target} projectId={projectId} status={[targetLabel(target, projectId != null), "Not loaded yet", "Kept 7 days once loaded"]} />
         <RunNeeded what="The link review" target={target} costUsd={pendingUsd([domains, links])} basePath="/backlinks/review" params={{ q: target, label: label === "flagged" ? undefined : label }} ttl="7 days" />
       </>
     );
@@ -115,40 +126,47 @@ async function Review({ target, label, workspaceId, projectId, run }: { target: 
 
   return (
     <>
-      <Header target={target} projectId={projectId} description={`${LEAD} ${freshnessOf([domains.meta, links.meta], timeZone)}`} />
-      <Briefing sentence={reviewSentence(counts, disavowCount)}>
-        {reviewFigures(counts, disavowCount).map((f) => (
-          <FigureView key={f.id} data={f} />
-        ))}
-      </Briefing>
-      <div className="mt-6">
-        <ReviewTable
-          rows={rows}
-          projectId={projectId}
-          filename={`link-review-${target}`}
-          toolbar={
-            <FilterPills
-              basePath="/backlinks/review"
-              params={{ q: target, label: label === "flagged" ? undefined : label }}
-              name="label"
-              label="Risk"
-              options={[
-                { value: "flagged", label: "Risky + to review" },
-                { value: "risky", label: REVIEW_LABELS.risky },
-                { value: "review", label: REVIEW_LABELS.review },
-                { value: "ok", label: REVIEW_LABELS.ok },
-                { value: "all", label: "All" },
-              ]}
+      <Header target={target} projectId={projectId} status={[targetLabel(target, projectId != null), statusPart(freshnessOf([domains.meta, links.meta], timeZone)), "Kept 7 days"]} disavowCount={disavowCount} />
+      {review.length === 0 ? (
+        <EmptyState title="No linking domains to review" description={`The link index has no domains linking to ${target}, so there is nothing to score. Check the spelling, or look up another domain in the box above.`} />
+      ) : (
+        <>
+          <Briefing sentence={reviewSentence(counts, disavowCount)}>
+            {reviewFigures(counts, disavowCount).map((f) => (
+              <FigureView key={f.id} data={f} />
+            ))}
+          </Briefing>
+          <div className="mt-6">
+            <ReviewTable
+              rows={rows}
+              projectId={projectId}
+              filename={`link-review-${target}`}
+              toolbar={
+                <FilterPills
+                  basePath="/backlinks/review"
+                  params={{ q: target, label: label === "flagged" ? undefined : label }}
+                  name="label"
+                  label="Risk"
+                  options={[
+                    { value: "flagged", label: "Risky + to review" },
+                    { value: "risky", label: REVIEW_LABELS.risky },
+                    { value: "review", label: REVIEW_LABELS.review },
+                    { value: "ok", label: REVIEW_LABELS.ok },
+                    { value: "all", label: "All" },
+                  ]}
+                />
+              }
             />
-          }
-        />
-      </div>
+          </div>
+        </>
+      )}
+      {disavowCount === 0 && <p className="mt-3 text-xs text-muted">Nothing is marked disavow yet, so there is no file to download. Mark a domain with Disavow in its row.</p>}
       <details className="group mt-3 text-xs text-muted">
         <Summary className="w-fit">How the score works</Summary>
         <p className="mt-2 max-w-3xl">
-          Each rule adds points: provider spam score of 60+ (+40) or 30–59 (+20); a TLD common in link networks such as .shop, .site or .online (+20); a spammy
+          Each rule adds points: provider spam score of 60+ (+40) or {ELEVATED_SPAM}–59 (+20); a TLD common in link networks such as .shop, .site or .online (+20); a spammy
           anchor (SEO/backlink sellers, casino, pills, loans…) (+25); 50+ links from one domain (+15); three or more linking domains on the same /24 subnet, ignoring shared CDNs like Cloudflare (+15);
-          domain rank under 10 of 1000 (+10). 50+ is Risky, 25–49 is To review, and anything lower is OK. Only disavow links you didn&apos;t build and can&apos;t get removed; Google ignores
+          domain strength under 10 of 1,000 (+10). 50+ is Risky, 25–49 is To review, and anything lower is OK. Only disavow links you didn&apos;t build and can&apos;t get removed; Google ignores
           most spam on its own.
         </p>
       </details>

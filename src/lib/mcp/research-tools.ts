@@ -117,7 +117,7 @@ export function registerResearchTools(server: McpServer, principal: Principal, r
         : `This lookup costs about $${(credits * rules.creditUsd).toFixed(2)} of DataForSEO: ${credits} ${credits === 1 ? "credit" : "credits"} at $${rules.creditUsd.toFixed(2)} each.`,
       ...(warning ? { warning } : {}),
       ...(blocked ? { blocked_because: blocked } : {}),
-      next: blocked ? "It can't run until that's sorted, so tell the user why." : allowed ? `Ask the user, then call again with max_credits of at least ${credits}.` : `This key can't ${rules.hasPlans ? `spend ${rules.researchNoun}` : "run research lookups"}. Saved results are free, and a key made with “${rules.researchScope}” on SEOpen's MCP page can run this.`,
+      next: blocked ? "It can't run until that's sorted, so tell the user why." : allowed ? `Ask the user, then call again with max_credits of at least ${credits}.` : `This key can't ${rules.hasPlans ? `spend ${rules.researchNoun}` : "run research lookups"}. Saved results are free, and a key made with “${rules.researchScope}” on SEOpen's Agents page can run this.`,
     };
   }
 

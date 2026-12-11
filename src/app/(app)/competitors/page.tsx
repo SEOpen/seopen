@@ -3,7 +3,7 @@ import { addCompetitorsFromForm, removeCompetitor } from "@/app/actions/projects
 import { CompetitorForm } from "@/components/competitor-form";
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Figure } from "@/components/ui/figure";
@@ -37,7 +37,7 @@ export default async function CompetitorsPage() {
   const project = await getCurrentProject();
   const header = (
     <>
-      <PageHeader title="Competitors" description="The sites you measure yourself against. One list, used everywhere SEOpen compares you with someone." />
+      <PageHeader title="Competitors" description="The sites you measure yourself against: one list, used everywhere SEOpen compares you with someone." />
       <CompetitorTabs />
     </>
   );
@@ -61,7 +61,7 @@ export default async function CompetitorsPage() {
       {header}
       <Briefing sentence={competitorsSentence(domains.length, withTeardown)}>
         <Figure label="Competitors" value={formatNumber(domains.length)} caption="On this project's list" />
-        <Figure label="Teardowns" value={formatNumber(teardowns.length)} caption="Saved by your AI agent" href="/competitors/teardowns" />
+        <Figure label="Teardowns" value={formatNumber(teardowns.length)} caption="Saved by your AI agent" href="/competitors/teardowns" help="A teardown is a write-up of how one site wins its search traffic and the moves worth copying. Your AI agent writes it and saves it here." />
       </Briefing>
 
       <div className="module-rail mt-6">
@@ -105,9 +105,9 @@ export default async function CompetitorsPage() {
               title="No competitors yet"
               description="Add a site on the right, or let SEOpen find the sites that rank for the same keywords as you."
               action={
-                <Link href="/domains/competitors" className={link}>
+                <ButtonLink href="/domains/competitors" variant="secondary">
                   Find similar sites
-                </Link>
+                </ButtonLink>
               }
             />
           )}

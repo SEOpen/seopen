@@ -9,7 +9,7 @@ import { briefSentence, changeDelta, countDelta, countMove, countOf, countWord, 
 import { formatDay, formatNumber, formatPct, formatShortDate } from "@/lib/format";
 import { rules } from "@/plan-policy/rules";
 import type { FetchMeta } from "./api";
-import { isSameBrand, isWithinDays, type AnchorClass, type GapRow, type NewLostPoint, type PreparedGap } from "./logic";
+import { DOMAIN_STRENGTH_HELP, isSameBrand, isWithinDays, type AnchorClass, type GapRow, type NewLostPoint, type PreparedGap } from "./logic";
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -190,6 +190,7 @@ export function overviewFigures(now: LinkReading, before: LinkReading | null, tr
       : value({
           id: "rank",
           label: "Domain strength",
+          help: DOMAIN_STRENGTH_HELP,
           value: formatNumber(now.rank),
           delta: before?.rank != null && moved(now.rank, before.rank) ? changeDelta(now.rank - before.rank, "number", "up") : null,
           caption: `${caption("Score out of 1,000", now.rank, before?.rank)}. Most useful compared with competitors`,
@@ -359,6 +360,12 @@ export function gapHiddenNote({ ownSites, universalLinkers }: Pick<PreparedGap, 
   return parts.length ? `Not shown: ${parts.join("; ")}.` : null;
 }
 
+/**
+ * How a linking domain's risk score is worked out, for the Risky figure. The rules and their points are
+ * `scoreDomain`'s (logic.ts); the page's "How the score works" lists every one.
+ */
+export const REVIEW_SCORE_HELP = "Each linking domain gets points for signs of a bad link: a high spam score, a domain ending common in link networks, spammy link text, 50 or more links from the one domain, several linking domains on one subnet, and very low domain strength. 50 points or more is Risky, 25 to 49 is To review.";
+
 // ─── Link review ─────────────────────────────────────────────────────────────────────────────
 
 export interface ReviewCounts {
@@ -379,7 +386,7 @@ export function reviewSentence({ risky, review, ok }: ReviewCounts, disavowed: n
 
 export function reviewFigures({ risky, review, ok }: ReviewCounts, disavowed: number | null): FigureData[] {
   return [
-    value({ id: "risky", label: "Risky domains", value: formatNumber(risky), caption: "score ≥ 50" }),
+    value({ id: "risky", label: "Risky domains", value: formatNumber(risky), caption: "score 50 or more", help: REVIEW_SCORE_HELP }),
     value({ id: "review", label: "To review", value: formatNumber(review), caption: "score 25–49" }),
     value({ id: "ok", label: "OK", value: formatNumber(ok), caption: "score under 25" }),
     disavowed == null

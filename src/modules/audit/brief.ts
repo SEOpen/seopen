@@ -4,9 +4,9 @@ import { briefSentence, changeDelta, countDeltaFromZero, countOf, countWord, typ
 import type { SeriesPoint } from "@/lib/chart-rule";
 import { formatDateTime, formatNumber, formatShortDate, formatTimestamp } from "@/lib/format";
 import type { CrawlRow } from "./queries";
-import { scoreBand, scorePoints } from "./score";
+import { SCORE_HELP, SEVERITY_HELP, scoreBand, scorePoints } from "./score";
 import { statusClass } from "./status";
-import { ISSUES } from "./taxonomy";
+import { ISSUES, type Severity } from "./taxonomy";
 
 export type CrawlReading = Pick<CrawlRow, "finishedAt" | "healthScore" | "errors" | "warnings" | "notices" | "pagesCrawled">;
 
@@ -31,6 +31,12 @@ function crawlNames(earlier: CrawlReading, later: CrawlReading, timeZone: string
   if (from !== to || !earlier.finishedAt || !later.finishedAt) return { from, to, prep: "on", onDay: "" };
   const time = (d: Date | string) => new Date(d).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
   return { from: time(earlier.finishedAt), to: time(later.finishedAt), prep: "at", onDay: ` on ${to}` };
+}
+
+/** The two crawls' names for a table's column heads: their days, or their times when both finished on one day. */
+export function crawlLabels(earlier: CrawlReading, later: CrawlReading, timeZone: string): { earlier: string; later: string } {
+  const { from, to } = crawlNames(earlier, later, timeZone);
+  return { earlier: from, later: to };
 }
 
 /** The crawl before, as a sentence names it: "Oct 28", or "the 9:05 AM crawl on Nov 3" when both finished that day. */
@@ -80,7 +86,7 @@ function scoreChange(now: number | null, before: number | null): Move | null {
 /** Overview's sentence. Errors lead, because they're what to fix first; notices only speak when nothing else moved. */
 export function auditSentence({ crawl, previous, newUrls = 0, fixedUrls = 0, running = false, failed = false }: { crawl: CrawlReading | null; previous?: CrawlReading | null; newUrls?: number; fixedUrls?: number; running?: boolean; /** The newest crawl failed. */ failed?: boolean }, timeZone: string): string {
   if (!crawl && running) return "A crawl is running. Results show here when it finishes.";
-  if (!crawl) return failed ? "No results yet, because the last crawl failed." : "No crawl yet. Start one below, and the results are saved here when it finishes.";
+  if (!crawl) return failed ? "No results yet, because the last crawl failed." : "No crawl yet. Start one, and the results are saved here when it finishes.";
   const day = formatShortDate(crawl.finishedAt, timeZone);
   if (!previous) {
     const errors = crawl.errors ?? 0;
@@ -107,7 +113,7 @@ export function auditFigures(crawl: CrawlReading, previous: CrawlReading | null,
   const since = previous ? `vs ${crawlNames(previous, crawl, timeZone).from}` : "first crawl";
   // Each is one check failing on one URL, the unit the category table and the Issues tab count.
   const pages = `issues across ${formatNumber(crawl.pagesCrawled)} pages, ${since}`;
-  const count = (id: string, label: string, severity: string, now: number | null, before: number | null | undefined, caption: string): FigureData => ({
+  const count = (id: string, label: string, severity: Severity, now: number | null, before: number | null | undefined, caption: string): FigureData => ({
     state: "value",
     id,
     label,
@@ -115,11 +121,12 @@ export function auditFigures(crawl: CrawlReading, previous: CrawlReading | null,
     value: formatNumber(now),
     delta: now == null ? null : change(now, before),
     caption,
+    help: SEVERITY_HELP[severity],
   });
   return [
     crawl.healthScore == null
-      ? { state: "empty", id: "health", label: "Health score", text: "This crawl has no score." }
-      : { state: "value", id: "health", label: "Health score", value: String(Math.round(crawl.healthScore)), delta: scoreDelta(crawl.healthScore, previous?.healthScore), caption: `${scoreBand(crawl.healthScore).label}, out of 100, ${since}` },
+      ? { state: "empty", id: "health", label: "Health score", help: SCORE_HELP, text: "This crawl has no score." }
+      : { state: "value", id: "health", label: "Health score", help: SCORE_HELP, value: String(Math.round(crawl.healthScore)), delta: scoreDelta(crawl.healthScore, previous?.healthScore), caption: `${scoreBand(crawl.healthScore).label}, out of 100, ${since}` },
     count("errors", "Errors", "error", crawl.errors, previous?.errors, pages),
     count("warnings", "Warnings", "warning", crawl.warnings, previous?.warnings, pages),
     count("notices", "Notices", "notice", crawl.notices, previous?.notices, `issues worth a look, ${since}`),
@@ -136,15 +143,19 @@ export function issuesSentence(crawl: CrawlReading, previous: CrawlReading | nul
   return `Nothing new or fixed since ${since}.`;
 }
 
+/** How two crawls are compared (`diffCrawls`): an issue is one check on one URL. */
+const NEW_HELP = "A check failing on a URL that did not fail it in the crawl before. One URL can add several.";
+const FIXED_HELP = "A check a URL failed in the crawl before and no longer fails. A URL the later crawl did not reach counts as fixed too.";
+
 export function issuesFigures({ failing, newUrls, fixedUrls, crawl, previous, timeZone, links }: { failing: number; newUrls: number; fixedUrls: number; crawl: CrawlReading; previous: CrawlReading | null; timeZone: string; links: { failing: string; new: string; passed: string } }): FigureData[] {
   const total = Object.keys(ISSUES).length;
   const names = previous && crawlNames(previous, crawl, timeZone);
-  const moved = (id: string, label: string, n: number, caption: string | null, href?: string): FigureData =>
-    caption ? { state: "value", id, label, href, value: formatNumber(n), delta: null, caption } : { state: "empty", id, label, text: "Shows after the next crawl." };
+  const moved = (id: string, label: string, n: number, caption: string | null, help: string, href?: string): FigureData =>
+    caption ? { state: "value", id, label, href, help, value: formatNumber(n), delta: null, caption } : { state: "empty", id, label, help, text: "Shows after the next crawl." };
   return [
-    { state: "value", id: "failing", label: "Checks with issues", href: links.failing, value: `${formatNumber(failing)} of ${formatNumber(total)}`, delta: null, caption: "in this crawl" },
-    moved("new", "New issues", newUrls, names && `not there ${names.prep} ${names.from}`, links.new),
-    moved("fixed", "Fixed issues", fixedUrls, names && `gone since ${names.from}`),
+    { state: "value", id: "failing", label: "Checks with issues", href: links.failing, help: "A check counts here when at least one URL failed it in this crawl. Open one to see the URLs.", value: `${formatNumber(failing)} of ${formatNumber(total)}`, delta: null, caption: "in this crawl" },
+    moved("new", "New issues", newUrls, names && `not there ${names.prep} ${names.from}`, NEW_HELP, links.new),
+    moved("fixed", "Fixed issues", fixedUrls, names && `gone since ${names.from}`, FIXED_HELP),
     { state: "value", id: "passed", label: "Checks passed", href: links.passed, value: formatNumber(total - failing), delta: null, caption: "nothing found in this crawl" },
   ];
 }
@@ -164,11 +175,11 @@ export function compareFigures(earlier: CrawlReading, later: CrawlReading, total
   const caption = `${to}, vs ${from}`;
   return [
     later.healthScore == null
-      ? { state: "empty", id: "health", label: "Health score", text: "The later crawl has no score." }
-      : { state: "value", id: "health", label: "Health score", value: String(Math.round(later.healthScore)), delta: scoreDelta(later.healthScore, earlier.healthScore), caption },
-    { state: "value", id: "errors", label: "Errors", value: formatNumber(later.errors), delta: later.errors == null ? null : change(later.errors, earlier.errors), caption },
-    { state: "value", id: "new", label: "New issues", value: formatNumber(totals.added), delta: null, caption: `${prep} ${to}, not ${prep} ${from}` },
-    { state: "value", id: "fixed", label: "Fixed issues", value: formatNumber(totals.fixed), delta: null, caption: `${prep} ${from}, gone by ${to}` },
+      ? { state: "empty", id: "health", label: "Health score", help: SCORE_HELP, text: "The later crawl has no score." }
+      : { state: "value", id: "health", label: "Health score", help: SCORE_HELP, value: String(Math.round(later.healthScore)), delta: scoreDelta(later.healthScore, earlier.healthScore), caption },
+    { state: "value", id: "errors", label: "Errors", help: SEVERITY_HELP.error, value: formatNumber(later.errors), delta: later.errors == null ? null : change(later.errors, earlier.errors), caption },
+    { state: "value", id: "new", label: "New issues", help: NEW_HELP, value: formatNumber(totals.added), delta: null, caption: `${prep} ${to}, not ${prep} ${from}` },
+    { state: "value", id: "fixed", label: "Fixed issues", help: FIXED_HELP, value: formatNumber(totals.fixed), delta: null, caption: `${prep} ${from}, gone by ${to}` },
   ];
 }
 
@@ -179,6 +190,11 @@ export function compareFigures(earlier: CrawlReading, later: CrawlReading, total
 export function crawlExtent({ pagesCrawled, maxPages }: { pagesCrawled: number; maxPages: number }): string {
   if (pagesCrawled >= maxPages) return `stopped at its limit of ${formatNumber(maxPages)} pages`;
   return pagesCrawled === 1 ? "crawled the only page it found" : `crawled all ${formatNumber(pagesCrawled)} pages it found`;
+}
+
+/** A finished crawl in a few words, for the line under a page's tabs: "Crawl of Nov 3, 482 pages". */
+export function crawlLine(crawl: Pick<CrawlRow, "finishedAt" | "pagesCrawled">, timeZone: string): string {
+  return `Crawl of ${formatDateTime(crawl.finishedAt, timeZone)}, ${countOf(crawl.pagesCrawled, "page")}`;
 }
 
 export interface OverallRow {
@@ -267,8 +283,8 @@ export function pagesFigures(stats: PageStats, crawl: CrawlReading, timeZone: st
   const of = `of ${formatNumber(stats.total)} crawled`;
   return [
     { state: "value", id: "pages", label: "Pages crawled", value: formatNumber(stats.total), delta: null, caption: `crawl of ${formatShortDate(crawl.finishedAt, timeZone)}` },
-    { state: "value", id: "issues", label: "Pages with errors or warnings", value: formatNumber(stats.withIssues), delta: null, caption: of },
-    { state: "value", id: "broken", label: "Pages returning errors", value: formatNumber(stats.broken), delta: null, caption: of },
+    { state: "value", id: "issues", label: "Pages with errors or warnings", help: "Pages that answered normally (a 2xx status) and have at least one error or warning. A page with only notices is not counted.", value: formatNumber(stats.withIssues), delta: null, caption: of },
+    { state: "value", id: "broken", label: "Pages returning errors", help: "Pages that answered with a 4xx or 5xx status, such as not found or a server error.", value: formatNumber(stats.broken), delta: null, caption: of },
     { state: "value", id: "redirects", label: "Redirects", href: links.redirects, value: formatNumber(stats.redirects), delta: null, caption: of },
     // Most crawls have none, so the figure shows only when some pages gave no response.
     ...(stats.noResponse ? [{ state: "value" as const, id: "no-response", label: "Pages with no response", value: formatNumber(stats.noResponse), delta: null, caption: of }] : []),
@@ -292,7 +308,7 @@ export function issueFigures(count: number, newCount: number, previous: CrawlRea
   const names = previous && crawlNames(previous, crawl, timeZone);
   return [
     { state: "value", id: "urls", label: "URLs affected", value: formatNumber(count), delta: null, caption: `crawl of ${day}` },
-    names ? { state: "value", id: "new", label: "New", value: formatNumber(newCount), delta: null, caption: `not there ${names.prep} ${names.from}` } : { state: "empty", id: "new", label: "New", text: "Shows after the next crawl." },
+    names ? { state: "value", id: "new", label: "New", help: "URLs that fail this check now and did not in the crawl before.", value: formatNumber(newCount), delta: null, caption: `not there ${names.prep} ${names.from}` } : { state: "empty", id: "new", label: "New", text: "Shows after the next crawl." },
     names ? { state: "value", id: "still", label: "Still there", value: formatNumber(count - newCount), delta: null, caption: `also there ${names.prep} ${names.from}` } : { state: "empty", id: "still", label: "Still there", text: "Shows after the next crawl." },
   ];
 }

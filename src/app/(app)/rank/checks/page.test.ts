@@ -6,7 +6,7 @@ import { POSTING_NEVER_FINISHED } from "@/lib/check-failure";
 const runs = vi.hoisted(() => ({ current: [] as unknown[] }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/navigation", () => ({ usePathname: () => "/rank/settings", useRouter: () => ({ refresh() {} }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/rank/checks", useRouter: () => ({ refresh() {} }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/projects", async (original) => ({ ...(await original<typeof import("@/lib/projects")>()), getCurrentProject: async () => ({ id: 1, workspaceId: 7 }) }));
 vi.mock("@/lib/workspace/current", async (original) => ({ ...(await original<typeof import("@/lib/workspace/current")>()), currentTimeZone: async () => "UTC", currentWorkspace: async () => ({ id: 7, plan: "starter" }) }));
 vi.mock("@/modules/rank/queries", async (original) => ({

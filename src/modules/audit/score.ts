@@ -16,6 +16,16 @@ export const PAGE_PENALTY: Record<Severity, number> = { error: 25, warning: 8, n
 export const SITE_PENALTY: Record<Severity, number> = { error: 5, warning: 2, notice: 0.5 };
 export const MAX_SITE_PENALTY = 20;
 
+/** The rule above in two sentences, for the help beside the score. Built from the penalties, so the page can't say other numbers than the scoring uses. */
+export const SCORE_HELP = `Every crawled page starts at 100 and loses ${PAGE_PENALTY.error} points for each kind of error on it, ${PAGE_PENALTY.warning} for each warning and ${PAGE_PENALTY.notice} for each notice. The score is the average page, less up to ${MAX_SITE_PENALTY} points for site-wide issues such as a missing sitemap.`;
+
+/** What one issue of a severity is and what it costs the page it is on, for the help beside its count. */
+export const SEVERITY_HELP: Record<Severity, string> = {
+  error: `One check failing on one URL counts as one error, so a page can add several. Each kind of error on a page takes ${PAGE_PENALTY.error} points off that page's health.`,
+  warning: `One check failing on one URL counts as one warning. Each kind of warning on a page takes ${PAGE_PENALTY.warning} points off that page's health.`,
+  notice: `Things worth a look, not faults, counted once for each URL a check flags. Each kind on a page takes ${PAGE_PENALTY.notice} points off that page's health.`,
+};
+
 export interface ScoredIssue {
   code: string;
   url: string;

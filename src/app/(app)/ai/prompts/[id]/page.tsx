@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { NoProject } from "@/components/require-project";
-import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Briefing } from "@/components/ui/briefing";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -8,6 +7,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { isInternal, showsDollarCosts } from "@/lib/billing/gates";
 import { plainAiFailure } from "@/lib/dataforseo/failure-copy";
 import { formatDate, formatDateTime, formatShortDate, formatUsd } from "@/lib/format";
@@ -53,24 +53,20 @@ export default async function AiPromptPage({ params }: PageProps<"/ai/prompts/[i
 
   return (
     <>
-      <BackLink href="/ai/prompts">Prompts</BackLink>
       <PageHeader
         title={prompt.prompt}
-        description={
-          <>
-            {prompt.topic && <>{prompt.topic} · </>}added {formatDate(prompt.createdAt, timeZone)}
-            {prompt.source === "suggested" ? " from a suggestion" : " by hand"}
-            {!prompt.active && " · paused"}
-            {namesBrand(prompt.prompt, own) && (
-              <>
-                {" "}
-                <Badge title="The prompt names your brand, so it isn't counted in Overview by default">Branded</Badge>
-              </>
-            )}
-          </>
-        }
+        description="One tracked question: each assistant's latest answer to it, and where the answer names or cites you."
       />
       <AiTabs />
+      <StatusLine
+        items={[
+          prompt.topic,
+          `Added ${formatDate(prompt.createdAt, timeZone)}${prompt.source === "suggested" ? " from a suggestion" : " by hand"}`,
+          !prompt.active && "Paused",
+          // The question names the brand, so its answers name it almost by definition.
+          namesBrand(prompt.prompt, own) && "Branded, so Overview leaves it out by default",
+        ]}
+      />
       {/* This page has no Run now. */}
       <RunStatus scope={projectScope(project)} canRun={false} />
 

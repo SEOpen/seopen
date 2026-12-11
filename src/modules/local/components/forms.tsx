@@ -8,6 +8,7 @@ import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { HeaderMessage } from "@/components/ui/header-message";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { SpendConfirm } from "@/components/ui/spend-confirm";
+import { Toggle } from "@/components/ui/toggle";
 import { rules } from "@/plan-policy/rules";
 import { addBusiness, addKeywords, checkNow, findListings, removeBusiness, updateBusiness, type ActionState, type FindState } from "../actions";
 import { DEFAULT_GRID_SIZE, estimateCheckUsd, GRID_SIZES, priceLabel, RADII_MILES, SEARCH_PRICE_USD } from "../grid";
@@ -81,16 +82,17 @@ export function FindListingForm({
               ))}
             </ul>
           </fieldset>
-          <div className="flex flex-col gap-1">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="scheduled" defaultChecked className="accent-[var(--accent-fill)]" />
-              Check every week
-            </label>
-            <p className="text-xs text-muted">
-              {rules.hasPlans ? `Uses ${rules.researchNoun}` : "Spends on DataForSEO"} without a click: {priceLabel(estimateCheckUsd(DEFAULT_GRID_SIZE, 1), showUsd)} per keyword each week on a{" "}
-              {DEFAULT_GRID_SIZE}×{DEFAULT_GRID_SIZE} grid. Leave it off to check only when you press Check now. You can change it later.
-            </p>
-          </div>
+          <Toggle
+            name="scheduled"
+            defaultChecked
+            label="Check every week"
+            hint={
+              <>
+                {rules.hasPlans ? `Uses ${rules.researchNoun}` : "Spends on DataForSEO"} without a click: {priceLabel(estimateCheckUsd(DEFAULT_GRID_SIZE, 1), showUsd)} per keyword each week on a{" "}
+                {DEFAULT_GRID_SIZE}×{DEFAULT_GRID_SIZE} grid. Leave it off to check only when you press Check now. You can change it later.
+              </>
+            }
+          />
           <div className="flex items-center gap-3">
             <Button type="submit" disabled={adding}>
               {adding ? "Adding…" : "Track this listing"}
@@ -173,10 +175,7 @@ export function GridSettingsForm({
           </Select>
         </Label>
       </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="scheduled" defaultChecked={scheduled} className="accent-[var(--accent-fill)]" />
-        Check every week
-      </label>
+      <Toggle name="scheduled" defaultChecked={scheduled} label="Check every week" hint="Off, this business is checked only when you press Check now." />
       <p className="text-xs text-muted">
         Each check searches every keyword at every point on a phone: {points} points × {keywords} {keywords === 1 ? "keyword" : "keywords"} ={" "}
         {points * keywords} searches, {priceLabel(estimateCheckUsd(size, keywords), showUsd)}.

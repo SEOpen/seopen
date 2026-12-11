@@ -2,6 +2,7 @@
 import type { FigureData } from "@/components/ui/figure";
 import { changeDelta, countOf, countWord } from "@/lib/brief";
 import { formatNumber, formatShortDate } from "@/lib/format";
+import { LOCAL_HELP } from "./help";
 import { addStats, avgRank, foundShare, rankChange, type KeywordStats } from "./metrics";
 
 /** One keyword in the check on screen, and in the check it's compared with. */
@@ -77,6 +78,24 @@ export function businessLine({ gridSize, radiusMiles, everyDays, lastChecked, fa
   return `${grid}, ${schedule}, ${lastChecked ? `last on ${lastChecked}` : "not checked yet"}.`;
 }
 
+/**
+ * The same facts as `businessLine`, as the parts of the quiet line under a business's tabs: its grid,
+ * how often it's checked, and when it last was.
+ */
+export function businessStatus({ gridSize, radiusMiles, everyDays, lastChecked, failed = false }: { gridSize: number; radiusMiles: number; everyDays: number | null; lastChecked: string | null; /** The newest check failed. */ failed?: boolean }): string[] {
+  return [
+    `${gridSize}×${gridSize} grid across ${radiusMiles} ${radiusMiles === 1 ? "mile" : "miles"}`,
+    everyDays == null ? "Checked when you press Check now" : `Checked every ${everyDays} days`,
+    failed ? (lastChecked ? `Last good check ${lastChecked}` : "No successful check yet") : lastChecked ? `Last check ${lastChecked}` : "Not checked yet",
+  ];
+}
+
+/** How often a project's businesses are checked, for the list's quiet line. `scheduled` of `total` have the weekly check on. */
+export function listSchedule(scheduled: number, total: number, everyDays: number): string {
+  if (!scheduled) return "Checked when you press Check now";
+  return scheduled === total ? `Checked every ${everyDays} days` : `${scheduled} of ${total} checked every ${everyDays} days`;
+}
+
 /** The sentence for the list of businesses when none has results yet. */
 export const LIST_WAITING = "No check has run yet. Open a business to add its keywords and run the first one.";
 
@@ -107,11 +126,12 @@ export function localFigures({ rows, previousAt, timeZone }: { rows: KeywordRead
   const failed = total.failed ? `, ${formatNumber(total.failed)} failed` : "";
   return [
     avg == null
-      ? { id: "rank", state: "empty", label: "Avg. map rank", text: "Not in the top 20 at any point." }
+      ? { id: "rank", state: "empty", label: "Avg. map rank", help: LOCAL_HELP.rank, text: "Not in the top 20 at any point." }
       : {
           id: "rank",
           state: "value",
           label: "Avg. map rank",
+          help: LOCAL_HELP.rank,
           value: avg.toFixed(1),
           delta: base ? rankDelta(rankChange(base.cur, base.prev)) : null,
           // The gauge sets its dot against the ghost, so it only draws one when both read the same keywords.
@@ -122,6 +142,7 @@ export function localFigures({ rows, previousAt, timeZone }: { rows: KeywordRead
       id: "top3",
       state: "value",
       label: "Top 3",
+      help: LOCAL_HELP.top3,
       value: `${formatNumber(total.top3)} of ${formatNumber(total.answered)}`,
       delta: base ? pointsDelta(base.cur.top3, base.cur.answered, base.prev.top3, base.prev.answered) : null,
       caption: `points ranking 1 to 3, ${since}`,
@@ -130,6 +151,7 @@ export function localFigures({ rows, previousAt, timeZone }: { rows: KeywordRead
       id: "found",
       state: "value",
       label: "Points found",
+      help: LOCAL_HELP.found,
       value: `${formatNumber(total.found)} of ${formatNumber(total.answered)}`,
       delta: base ? pointsDelta(base.cur.found, base.cur.answered, base.prev.found, base.prev.answered) : null,
       caption: `points listing you in the top 20${failed}, ${since}`,

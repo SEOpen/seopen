@@ -1,15 +1,15 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { NoProject } from "@/components/require-project";
 import { ActionForm } from "@/components/ui/action-form";
-import { BackLink } from "@/components/ui/back-link";
 import { Briefing } from "@/components/ui/briefing";
+import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
 import { PageHeader } from "@/components/ui/page-header";
 import { Section } from "@/components/ui/section";
+import { StatusLine } from "@/components/ui/status-line";
 import { countOf } from "@/lib/brief";
 import { locationName } from "@/lib/dataforseo/locations";
 import { getCurrentProject } from "@/lib/projects";
@@ -62,25 +62,39 @@ export default async function ListPage({ params }: PageProps<"/keywords/lists/[i
 
   return (
     <>
-      <BackLink href="/keywords/lists">Saved lists</BackLink>
-      <PageHeader title={list.name} description={`${project.name}. Numbers are from when each keyword was saved.`} />
+      {/* The breadcrumb above the title already goes back to Saved lists. */}
+      <PageHeader
+        title={list.name}
+        description="One saved list of keywords, with the numbers each had when it was saved."
+        actions={
+          items.length > 0 ? (
+            // Tracking is done in Rankings, where Add keywords takes a saved list. This only goes there: nothing is tracked on arrival.
+            <ButtonLink href="/rank" variant="secondary">
+              Track in Rankings
+            </ButtonLink>
+          ) : undefined
+        }
+      />
+      <StatusLine items={[project.name, countOf(items.length, "keyword"), "Numbers are from when each keyword was saved"]} />
       <Briefing sentence={listSentence(items, now)}>
         {items.length > 0 && listFigures(items, now, timeZone).map((f) => <FigureView key={f.id} data={f} />)}
       </Briefing>
       {items.length ? (
         <Section title="Keywords" className="mt-6">
           <KeywordGrid rows={rows} columns={columnsWithData(COLUMNS, rows)} lists={null} removeFromListId={list.id} filename={`list-${list.name.replace(/\s+/g, "-").toLowerCase()}`} initialSort={{ key: "volume", desc: true }} />
-          <p className="mt-3 text-xs text-muted">
-            To track these keywords, pick this list under Add keywords in{" "}
-            <Link href="/rank" className="text-accent underline-offset-3 hover:underline">
-              Rankings
-            </Link>
-            , or use Copy all (one keyword per line) or Export CSV and paste them there.
-          </p>
+          <p className="mt-3 text-xs text-muted">To track these keywords, open Rankings and pick this list under Add keywords, or use Copy all (one keyword per line) or Export CSV and paste them there.</p>
         </Section>
       ) : (
         <div className="mt-6">
-          <EmptyState title="Nothing in this list yet" description="Select keywords in Ideas, Domain keywords or Keyword gap and choose “Add to list”." />
+          <EmptyState
+            title="Nothing in this list yet"
+            description="Select keywords in Keyword ideas, a domain's keywords or Keyword gap and choose “Add to list”. They are saved with their volume, difficulty and intent."
+            action={
+              <ButtonLink href="/keywords/ideas" variant="secondary">
+                Find keyword ideas
+              </ButtonLink>
+            }
+          />
         </div>
       )}
       <Card className="mt-8">

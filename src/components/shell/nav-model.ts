@@ -77,6 +77,12 @@ export function resolveCurrentId(ids: readonly number[], candidates: { path: str
 export interface NavTab {
   href: string;
   label: string;
+  /**
+   * Pages that belong to this tab though their address isn't under it: a list's detail page that
+   * takes its subject in the query (`/gsc/query?q=` under Queries). The tab is lit on them and the
+   * breadcrumb leads back through it.
+   */
+  also?: readonly string[];
 }
 
 interface NavModule {
@@ -115,9 +121,27 @@ const GROUPS: readonly { label: string; modules: readonly NavModule[] }[] = [
           { href: "/audit/issues", label: "Issues" },
           { href: "/audit/pages", label: "Pages" },
           { href: "/audit/compare", label: "Compare crawls" },
+          { href: "/audit/access", label: "Crawler access" },
+          { href: "/audit/speed", label: "Speed" },
+          // Last: where a crawl is started and scheduled, not a reading of one.
+          { href: "/audit/crawls", label: "Crawls" },
         ],
       },
-      { href: "/fixes", label: "Fixes", icon: "fixes", module: "fixes" },
+      {
+        href: "/fixes",
+        label: "Fixes",
+        icon: "fixes",
+        module: "fixes",
+        // One tab per state a fix is in, in the words its badge uses (src/modules/fixes/brief.ts, FIX_TABS).
+        tabs: [
+          { href: "/fixes", label: "To fix" },
+          { href: "/fixes/checking", label: "Being checked" },
+          { href: "/fixes/done", label: "Done" },
+          { href: "/fixes/dismissed", label: "Dismissed" },
+          // Changes made without a fix on the list.
+          { href: "/fixes/changes", label: "Logged changes" },
+        ],
+      },
       {
         href: "/indexing",
         label: "Indexing",
@@ -147,6 +171,7 @@ const GROUPS: readonly { label: string; modules: readonly NavModule[] }[] = [
           { href: "/rank/competitors", label: "Against competitors" },
           { href: "/rank/pages", label: "Pages" },
           { href: "/rank/competing-pages", label: "Competing pages" },
+          { href: "/rank/checks", label: "Checks" },
           { href: "/rank/settings", label: "Settings" },
         ],
       },
@@ -175,13 +200,23 @@ const GROUPS: readonly { label: string; modules: readonly NavModule[] }[] = [
         module: "google",
         tabs: [
           { href: "/gsc", label: "Performance" },
-          { href: "/gsc/queries", label: "Queries" },
-          { href: "/gsc/pages", label: "Pages" },
+          { href: "/gsc/queries", label: "Queries", also: ["/gsc/query"] },
+          { href: "/gsc/pages", label: "Pages", also: ["/gsc/page"] },
           { href: "/gsc/opportunities", label: "Opportunities" },
           { href: "/gsc/countries-devices", label: "Countries & devices" },
         ],
       },
-      { href: "/analytics", label: "Analytics", icon: "ga4", module: "ga4" },
+      {
+        href: "/analytics",
+        label: "Analytics",
+        icon: "ga4",
+        module: "ga4",
+        tabs: [
+          { href: "/analytics", label: "Organic sessions" },
+          // Which of the four sources the project reads; their cards are in the project's settings.
+          { href: "/analytics/sources", label: "Sources" },
+        ],
+      },
     ],
   },
   {
@@ -242,6 +277,8 @@ const GROUPS: readonly { label: string; modules: readonly NavModule[] }[] = [
           { href: "/backlinks", label: "Overview" },
           { href: "/backlinks/referring-domains", label: "Referring domains" },
           { href: "/backlinks/links", label: "Links" },
+          // What a site's links point at. Until it had a tab it was a view of Links (`?view=page`), which redirects here.
+          { href: "/backlinks/pages", label: "Most-linked pages" },
           { href: "/backlinks/anchors", label: "Link text" },
           { href: "/backlinks/gap", label: "Link gap" },
           { href: "/backlinks/review", label: "Link review" },
@@ -315,6 +352,7 @@ export function breadcrumbs(pathname: string, project: { id: number; name: strin
     if (pathname === home) return [{ label: project.name }];
     const rest = pathname.slice(home.length);
     if (rest === "/settings") return [{ label: project.name, href: home }, { label: "Settings" }];
+    if (rest === "/settings/connections") return [{ label: project.name, href: home }, { label: "Settings", href: `${home}/settings` }, { label: "Connections" }];
     if (rest === "/setup") return [{ label: project.name, href: home }, { label: "Settings", href: `${home}/settings` }, { label: "Guided setup" }];
     if (rest === "/alerts" || rest.startsWith("/alerts/")) return [{ label: project.name, href: home }, { label: "Alerts" }];
     return [];
@@ -324,7 +362,7 @@ export function breadcrumbs(pathname: string, project: { id: number; name: strin
   const trail: Crumb[] = [];
   if (!m.noProject && project) trail.push({ label: project.name, href: `/projects/${project.id}` });
   // The tab the page is, or is under. The first tab is the row's own page, so it adds nothing.
-  const tab = (m.tabs ?? []).filter((t) => t.href !== m.href && under(t.href, pathname)).sort((a, b) => b.href.length - a.href.length)[0];
+  const tab = (m.tabs ?? []).filter((t) => t.href !== m.href && (under(t.href, pathname) || (t.also ?? []).some((a) => under(a, pathname)))).sort((a, b) => b.href.length - a.href.length)[0];
   trail.push(pathname === m.href ? { label: m.label } : { label: m.label, href: m.href });
   if (tab) trail.push(pathname === tab.href ? { label: tab.label } : { label: tab.label, href: tab.href });
   // A row with no project and no tab under it is only its own title again.
@@ -365,7 +403,7 @@ export function appNav({ count, currentId, pathname, notIncluded = [] }: { count
   })).filter((g) => g.items.length);
 
   // Guided setup is one of the project's settings, so its row is lit there too.
-  const onSettings = id != null && (pathname === settings || pathname === `${overview}/setup`);
+  const onSettings = id != null && (under(settings, pathname) || pathname === `${overview}/setup`);
   return [
     ...(top.length ? [{ items: top }] : []),
     ...modules,
@@ -428,7 +466,7 @@ const PAGES: PaletteEntry[] = [
   { href: "/content/briefs/new", label: "New content brief", hint: "Content briefs" },
   { href: "/", label: "All projects" },
   { href: "/projects/new", label: "New project" },
-  { href: "/agents", label: "Agents", hint: "MCP, AI agent keys" },
+  { href: "/agents", label: "Agents", hint: "MCP, API keys" },
   { href: "/settings", label: "Workspace settings" },
   ...(rules.plansHref ? [{ href: rules.plansHref, label: "Billing" }] : []),
   { href: "/docs", label: "Docs" },

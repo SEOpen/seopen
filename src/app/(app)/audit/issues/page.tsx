@@ -5,19 +5,24 @@ import { Briefing } from "@/components/ui/briefing";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
+import { FilterBar } from "@/components/ui/filter-bar";
+import { Label, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
+import { StatusLine } from "@/components/ui/status-line";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { getCurrentProject } from "@/lib/projects";
 import { cn } from "@/lib/utils";
 import { projectScope } from "@/lib/workspace";
 import { currentTimeZone } from "@/lib/workspace/current";
-import { issuesFigures, issuesSentence } from "@/modules/audit/brief";
-import { AuditTabs, FilterScroll, SeverityBadge, first, qs } from "@/modules/audit/components/bits";
+import { crawlLine, issuesFigures, issuesSentence } from "@/modules/audit/brief";
+import { AuditTabs, SeverityBadge, first, qs } from "@/modules/audit/components/bits";
+import { CrawlRun } from "@/modules/audit/components/crawl-run";
 import { issueSummary, resolveCrawl } from "@/modules/audit/queries";
 import { SiteWideNotices } from "@/modules/audit/components/site-wide-notices";
 import { splitSiteWide } from "@/modules/audit/site-wide";
 import { CATEGORIES, ISSUES, SEVERITIES, SEVERITY_LABEL, type Category, type Severity } from "@/modules/audit/taxonomy";
+import { TRACKED_AUDIT_CODES } from "@/modules/fixes/catalog";
 
 export const metadata = { title: "Audit issues" };
 
@@ -31,13 +36,16 @@ export default async function IssuesPage({ searchParams }: PageProps<"/audit/iss
   const all = first(sp.all) === "1";
   const crawlParam = first(sp.crawl);
 
-  const [{ crawl, previous }, timeZone] = await Promise.all([resolveCrawl(projectScope(project), crawlParam), currentTimeZone()]);
+  const scope = projectScope(project);
+  const description = `Every check the crawl ran on ${project.domain}, with why each one matters and how to fix it.`;
+  const [{ crawl, previous, all: crawls }, timeZone] = await Promise.all([resolveCrawl(scope, crawlParam), currentTimeZone()]);
   if (!crawl) {
     return (
       <>
-        <PageHeader title="Site audit" description={`Issues found on ${project.domain}.`} />
+        <PageHeader title="Audit issues" description={description} />
         <AuditTabs />
-        <EmptyState title="No finished crawl yet" description="Issues show here after the first crawl finishes." action={<ButtonLink href="/audit#new-crawl">Start a crawl</ButtonLink>} />
+        <CrawlRun scope={scope} />
+        <EmptyState title="No finished crawl yet" description="After a crawl, each check that found something is listed here with the URLs it flagged, worst first." action={<ButtonLink href="/audit/crawls">Start a crawl</ButtonLink>} />
       </>
     );
   }
@@ -56,11 +64,15 @@ export default async function IssuesPage({ searchParams }: PageProps<"/audit/iss
   const base = { crawl: crawlParam, category, severity, new: onlyNew ? "1" : undefined, all: all ? "1" : undefined };
   const href = (over: Record<string, string | undefined>) => `/audit/issues${qs({ ...base, ...over })}`;
   const sevCount = (s: string) => rows.filter((r) => r.severity === s && (!category || r.category === category)).reduce((n, r) => n + r.count, 0);
+  // Passed checks have nothing new, so "new" with "all checks" is the same list as "new" alone: three views, not four.
+  const show = onlyNew ? "new" : all ? "all" : "found";
 
   return (
     <>
-      <PageHeader title="Site audit" description={`Issues on ${project.domain} · crawl of ${formatDateTime(crawl.finishedAt, timeZone)}`} />
+      <PageHeader title="Audit issues" description={description} />
       <AuditTabs />
+      <StatusLine items={[crawlLine(crawl, timeZone), crawlParam && crawl.id !== crawls[0]?.id && "An earlier crawl, not the newest"]} />
+      <CrawlRun scope={scope} />
       <Briefing sentence={issuesSentence(crawl, previous, newUrls, fixedUrls, timeZone)}>
         {issuesFigures({
           failing: rows.filter((r) => r.count > 0).length,
@@ -75,42 +87,55 @@ export default async function IssuesPage({ searchParams }: PageProps<"/audit/iss
         ))}
       </Briefing>
 
-      <div className="mt-6 mb-3 flex flex-col items-start gap-2">
-        <FilterScroll>
-          <SegmentedLinks
-            label="Category"
-            options={[
-              { href: href({ category: undefined }), label: "All categories", active: !category },
-              ...(Object.keys(CATEGORIES) as Category[]).map((c) => ({ href: href({ category: c }), label: CATEGORIES[c], active: category === c })),
-            ]}
-          />
-        </FilterScroll>
-        <div className="flex max-w-full flex-wrap gap-2">
-          <FilterScroll>
-            <SegmentedLinks
-              label="Severity"
-              options={[
-                { href: href({ severity: undefined }), label: "All severities", active: !severity },
-                ...SEVERITIES.map((s) => ({ href: href({ severity: s }), label: `${SEVERITY_LABEL[s]} ${formatNumber(sevCount(s))}`, active: severity === s })),
-              ]}
-            />
-          </FilterScroll>
-          <SegmentedLinks
-            label="New issues"
-            options={[
-              { href: href({ new: undefined }), label: "All issues", active: !onlyNew },
-              { href: href({ new: "1" }), label: "New since last crawl", active: onlyNew },
-            ]}
-          />
-          <SegmentedLinks
-            label="Passed checks"
-            options={[
-              { href: href({ all: undefined }), label: "Found", active: !all },
-              { href: href({ all: "1" }), label: "Show passed checks", active: all },
-            ]}
-          />
-        </div>
-      </div>
+      {/* One row: the two filters with many values are menus, and the three views of the list are a switch. */}
+      <FilterBar action="/audit/issues" className="mt-6" fold={{ active: [category, severity, show !== "found", crawl.id !== crawls[0]?.id].filter(Boolean).length }}>
+        <Label>
+          Category
+          <Select name="category" defaultValue={category ?? ""}>
+            <option value="">All categories</option>
+            {(Object.keys(CATEGORIES) as Category[]).map((c) => (
+              <option key={c} value={c}>
+                {CATEGORIES[c]}
+              </option>
+            ))}
+          </Select>
+        </Label>
+        <Label>
+          Severity
+          <Select name="severity" defaultValue={severity ?? ""}>
+            <option value="">All severities</option>
+            {SEVERITIES.map((s) => (
+              <option key={s} value={s}>
+                {SEVERITY_LABEL[s]} ({formatNumber(sevCount(s))})
+              </option>
+            ))}
+          </Select>
+        </Label>
+        {crawls.length > 1 && (
+          <Label>
+            Crawl
+            <Select name="crawl" defaultValue={crawl.id}>
+              {crawls.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {formatDateTime(c.finishedAt, timeZone)}
+                </option>
+              ))}
+            </Select>
+          </Label>
+        )}
+        {/* The switch's choice rides along when a menu changes. */}
+        {onlyNew && <input type="hidden" name="new" value="1" />}
+        {all && <input type="hidden" name="all" value="1" />}
+        <SegmentedLinks
+          label="Which checks"
+          className="mb-[5px]"
+          options={[
+            { href: href({ new: undefined, all: undefined }), label: "With issues", active: show === "found" },
+            { href: href({ new: "1", all: undefined }), label: "New since last crawl", active: show === "new" },
+            { href: href({ new: undefined, all: "1" }), label: "All checks, with passed", active: show === "all" },
+          ]}
+        />
+      </FilterBar>
 
       {(shown.rest.length > 0 || !shown.siteWide.length) && (
         <ul className="panel divide-y divide-line-soft overflow-hidden">
@@ -175,10 +200,19 @@ function IssueRow({ row: r, crawlParam }: { row: IssueRowData; crawlParam: strin
             <p className="mt-0.5">{def.fix}</p>
           </div>
           {r.count > 0 && (
-            <Link href={`/audit/issues/${r.code}${qs({ crawl: crawlParam })}`} className="inline-flex items-center gap-1 self-end text-xs whitespace-nowrap text-accent underline-offset-3 hover:underline">
-              View {formatNumber(r.count)} URL{r.count === 1 ? "" : "s"}
-              <ArrowRight aria-hidden className="size-3.5" strokeWidth={1.5} />
-            </Link>
+            <div className="flex flex-col items-start gap-1.5 self-end">
+              <Link href={`/audit/issues/${r.code}${qs({ crawl: crawlParam })}`} className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-accent underline-offset-3 hover:underline">
+                View {formatNumber(r.count)} URL{r.count === 1 ? "" : "s"}
+                <ArrowRight aria-hidden className="size-3.5" strokeWidth={1.5} />
+              </Link>
+              {/* Only the checks Fixes tracks have fixes to open. */}
+              {TRACKED_AUDIT_CODES.has(r.code) && (
+                <Link href={`/fixes${qs({ code: r.code })}`} className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-accent underline-offset-3 hover:underline">
+                  Open its fixes
+                  <ArrowRight aria-hidden className="size-3.5" strokeWidth={1.5} />
+                </Link>
+              )}
+            </div>
           )}
         </div>
       </details>

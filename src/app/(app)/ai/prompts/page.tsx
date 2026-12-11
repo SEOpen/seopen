@@ -1,11 +1,13 @@
 import { NoProject } from "@/components/require-project";
 import { Briefing } from "@/components/ui/briefing";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { FoldedForm } from "@/components/ui/folded-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FigureView } from "@/components/ui/figure";
+import { MetricHelp } from "@/components/ui/metric-help";
 import { PageHeader } from "@/components/ui/page-header";
 import { PlanFeature, PlanFeatureCard } from "@/components/ui/plan-feature";
-import { Section } from "@/components/ui/section";
 import { creditsFor, isFree, isInternal, showsDollarCosts } from "@/lib/billing/gates";
 import { checkGate } from "@/lib/billing/check-gate";
 import { spendBlock, spendState } from "@/lib/billing/spend";
@@ -16,7 +18,7 @@ import { projectScope } from "@/lib/workspace";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
 import { promptsDescription, promptsFigures, promptsSentence } from "@/modules/ai/brief";
 import { AddPrompts } from "@/modules/ai/components/add-prompts";
-import { AiTabs, RunStatus } from "@/modules/ai/components/chrome";
+import { AiStatusLine, AiTabs, RunStatus } from "@/modules/ai/components/chrome";
 import { PromptTable, type PromptTableRow } from "@/modules/ai/components/prompt-table";
 import { RunButton } from "@/modules/ai/components/run-controls";
 import { activeRun, getPromptTable } from "@/modules/ai/data";
@@ -25,7 +27,7 @@ import { LLM_MENTIONS_COST_USD, RUNS_PER_MONTH } from "@/modules/ai/platforms";
 import { monthlyCost } from "@/modules/ai/prompts";
 import { costRates, estimateRun, loadBrands } from "@/modules/ai/run";
 
-export const metadata = { title: "AI prompts" };
+export const metadata = { title: "Tracked prompts" };
 
 export default async function AiPromptsPage() {
   const project = await getCurrentProject();
@@ -71,56 +73,56 @@ export default async function AiPromptsPage() {
   });
 
   const free = isFree(ws);
-  const addPrompts = free ? (
-    <div className="mt-8 max-w-2xl">
-      <PlanFeatureCard title="Add prompts" module="ai" />
-    </div>
-  ) : (
-    <Card className={rows.length ? "mt-8" : "mt-6"}>
-      <CardHeader
-        title="Add prompts"
-        description={showCost ? "Questions are asked weekly. The cost estimate uses the average cost of past answers per platform." : "Questions are asked weekly on each platform you pick."}
-      />
-      <CardBody>
-        <AddPrompts
-          projectId={project.id}
-          // Costs are internal, so a customer's browser doesn't get them even unshown.
-          rates={showCost ? rates : { perAnswer: {}, aio: 0 }}
-          currentMonthly={showCost ? currentMonthly : 0}
-          fixedMonthly={showCost && !active.length ? mentionsMonthly : 0}
-          ownDomains={brands[0].domains}
-          topics={[...new Set(table.map((r) => r.prompt.topic).filter((t): t is string => !!t))].sort((a, b) => a.localeCompare(b))}
-          showCost={showCost}
-          // Suggest prompts spends research credits, so it's off when they or the ceiling run out.
-          suggestRefused={(spend.refusal ?? researchBlock)?.message ?? null}
-        />
-      </CardBody>
-    </Card>
+  // With answers still to come, Run now is what the page is for; after that, adding prompts is.
+  const runFirst = !rows.some((r) => r.checkedOn > 0);
+  const addDescription = showCost ? "Questions are asked weekly. The cost estimate uses the average cost of past answers per platform." : "Questions are asked weekly on each platform you pick.";
+  const addForm = (
+    <AddPrompts
+      projectId={project.id}
+      // Costs are internal, so a customer's browser doesn't get them even unshown.
+      rates={showCost ? rates : { perAnswer: {}, aio: 0 }}
+      currentMonthly={showCost ? currentMonthly : 0}
+      fixedMonthly={showCost && !active.length ? mentionsMonthly : 0}
+      ownDomains={brands[0].domains}
+      topics={[...new Set(table.map((r) => r.prompt.topic).filter((t): t is string => !!t))].sort((a, b) => a.localeCompare(b))}
+      showCost={showCost}
+      // Suggest prompts spends research credits, so it's off when they or the ceiling run out.
+      suggestRefused={(spend.refusal ?? researchBlock)?.message ?? null}
+    />
   );
 
   return (
     <>
       <PageHeader
-        title="AI visibility"
-        description={free && !rows.length ? "The questions AI visibility asks each week." : promptsDescription(active.length, { free, monthlyUsd: showCost ? currentMonthly : null })}
+        title="Tracked prompts"
+        description="The questions asked on each AI assistant every week, and whether the latest answer to each names or cites you."
         actions={
           // Free with nothing tracked has nothing to run, so it's offered none.
           free && !rows.length ? undefined : (
-            <RunButton
-              projectId={project.id}
-              estimateUsd={showCost ? estimate.usd : null}
-              credits={creditsFor(estimate.usd)}
-              answers={estimate.answers}
-              disabled={!!running}
-              // The plan's refusal first: Free has no spend banner, but it asks no AI questions either.
-              // Then research credits, which a run started by hand uses.
-              refused={(gate("ai", project.id) ?? spend.refusal ?? researchBlock)?.message}
-              first={!rows.some((r) => r.checkedOn > 0)}
-            />
+            <>
+              <RunButton
+                projectId={project.id}
+                estimateUsd={showCost ? estimate.usd : null}
+                credits={creditsFor(estimate.usd)}
+                answers={estimate.answers}
+                disabled={!!running}
+                // The plan's refusal first: Free has no spend banner, but it asks no AI questions either.
+                // Then research credits, which a run started by hand uses.
+                refused={(gate("ai", project.id) ?? spend.refusal ?? researchBlock)?.message}
+                first={runFirst}
+              />
+              {/* Goes to the form folded above the table. A plain anchor: Next's Link ignores a click to the hash already in the URL. With no prompts the form is already open below. */}
+              {!free && rows.length > 0 && (
+                <a href="#add-prompts" className={buttonVariants({ variant: runFirst ? "secondary" : "primary" })}>
+                  Add prompts
+                </a>
+              )}
+            </>
           )
         }
       />
       <AiTabs />
+      <AiStatusLine scope={projectScope(project)} lead={[free && !rows.length ? null : promptsDescription(active.length, showCost ? currentMonthly : null)]} />
       <RunStatus scope={projectScope(project)} canRun={active.length > 0} />
 
       {rows.length ? (
@@ -130,21 +132,38 @@ export default async function AiPromptsPage() {
               <FigureView key={f.id} data={f} />
             ))}
           </Briefing>
-          <Section title="Tracked prompts" className="mt-6">
-            <PromptTable projectId={project.id} rows={rows} />
-            <p className="mt-2 max-w-[76ch] text-xs text-muted">
-              A tick means your brand is named in the latest answer, and #2 means it was named second among tracked brands. “Cited” means a source in the answer links to your site. “Branded” means the
-              prompt itself names your brand, and Overview leaves those out by default. Select prompts to set their topic or delete them.
-            </p>
-          </Section>
-          {addPrompts}
+          {/* Folded above the table, where the header's Add prompts points, so the table is what the page shows first. Free keeps its plan card under the table. */}
+          {!free && (
+            <FoldedForm id="add-prompts" title="Add prompts" description={addDescription}>
+              {addForm}
+            </FoldedForm>
+          )}
+          <p className="mt-4 mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
+            Select prompts to set their topic or delete them.
+            <span className="inline-flex items-center gap-1.5">
+              What the marks mean
+              <MetricHelp label="the marks in the table">
+                A tick means your brand is named in the latest answer, and #2 means it was named second among tracked brands. A cross means it wasn&apos;t named. “Cited” means a source in the answer links to your
+                site. A dash means the prompt isn&apos;t asked there. “Branded” means the prompt itself names your brand, and Overview leaves those out by default.
+              </MetricHelp>
+            </span>
+          </p>
+          <PromptTable projectId={project.id} rows={rows} />
+          {free && (
+            <div className="mt-8 max-w-2xl">
+              <PlanFeatureCard title="Add prompts" module="ai" />
+            </div>
+          )}
         </>
       ) : free ? (
         <PlanFeature module="ai" />
       ) : (
         <>
-          <EmptyState title="No tracked prompts yet" description="Add the questions your customers ask an AI assistant, or let SEOpen suggest some from your keywords." />
-          {addPrompts}
+          <EmptyState title="No tracked prompts yet" description="Add the questions your customers ask an AI assistant below, or let SEOpen suggest some from your keywords. Each is asked every week." />
+          <Card className="mt-6">
+            <CardHeader title="Add prompts" description={addDescription} />
+            <CardBody>{addForm}</CardBody>
+          </Card>
         </>
       )}
     </>

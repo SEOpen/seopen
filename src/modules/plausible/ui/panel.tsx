@@ -1,5 +1,6 @@
 import { ApiError } from "@/components/api-error";
 import { ActionForm } from "@/components/ui/action-form";
+import { ConnectionsLink } from "@/modules/analytics-source/ui/connections-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
@@ -42,16 +43,14 @@ function ConnectForm({ again }: { again?: boolean }) {
   );
 }
 
-/** What the page says about Plausible before its numbers, since the panel sits at the end of the page. */
+/** What the Analytics page says about Plausible before its numbers. The panel itself is in Settings > Connections. */
 export function PlausibleNotices({ project, connection }: { project: Project; connection: PlausibleConnection }) {
   if (connection.state === "reauth" && project.plausibleSite) {
     return (
       <div className="mb-4">
         <Callout tone="bad" title="Reconnect Plausible">
           Plausible stopped accepting this workspace&apos;s key, so syncs are paused.{" "}
-          <a href="#plausible" className="text-accent hover:underline">
-            Reconnect
-          </a>
+          <ConnectionsLink projectId={project.id} anchor="plausible">Reconnect in Settings &gt; Connections</ConnectionsLink>
         </Callout>
       </div>
     );
