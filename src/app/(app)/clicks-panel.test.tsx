@@ -29,6 +29,13 @@ describe("ClicksPanel", () => {
     expect(renderToStaticMarkup(<ClicksPanel history={history((i) => (i === 3 || i === 9 ? 1 : 0))} />)).toContain("too few to chart");
   });
 
+  it("draws the chart for a count too small to chart when impressions have a line to show", () => {
+    const days = history((i) => (i === 3 || i === 9 ? 1 : 0)).days.map((d, i) => ({ ...d, impressions: 30 + (i % 5) * 4 }));
+    const html = renderToStaticMarkup(<ClicksPanel history={{ days }} />);
+    expect(html).not.toContain("too few to chart");
+    expect(html).toContain("Impressions (own scale)");
+  });
+
   it("gets one click right", () => {
     expect(renderToStaticMarkup(<ClicksPanel history={history((i) => (i === 0 ? 1 : 0))} />)).toContain("> click</span>");
   });

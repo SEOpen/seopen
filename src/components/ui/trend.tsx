@@ -37,7 +37,8 @@ function Note({ children }: { children: React.ReactNode }) {
  * no note can call the keyword steady. `empty` shows when there's nothing at all.
  *
  * `area` is the Overview's one departure from the rule: its clicks chart is the page's main picture, so
- * sparse counts draw as a daily line over a soft fill, not as weekly columns. The text forms still apply.
+ * sparse counts draw as a daily line over a soft fill, not as weekly columns. The text forms still apply,
+ * except that a count too small or too flat to chart is drawn anyway when `beside` has a line to show.
  * `beside` draws a second measure in other units on its own scale, in place of the period before.
  */
 export function Trend({
@@ -83,7 +84,10 @@ export function Trend({
   const day = monthly ? monthOf : dayOf;
   const when = (date: string) => points.find((p) => p.date === date)?.label ?? day(date);
   const choice = chooseChart(points, { counts, misses });
-  switch (choice.kind) {
+  // A count too small or too flat to chart still gets its plot when the measure beside it has one to draw: the
+  // panel would otherwise be a sentence in an empty box, and the second line is the picture.
+  const carried = area && !!beside && beside.points.length === points.length && (choice.kind === "number" || choice.kind === "flat") && ["line", "columns"].includes(chooseChart(beside.points, { counts }).kind);
+  if (!carried) switch (choice.kind) {
     case "empty":
       return <>{empty}</>;
     case "single":
@@ -138,7 +142,7 @@ export function Trend({
   if (area) {
     const other = beside && beside.points.length === points.length ? beside : null;
     // Past four weeks a sparse count's days are a comb of ones and zeros, so they're summed by week, as the columns would be.
-    if (choice.kind === "columns" && choice.bucket === "week" && points.length > 28) {
+    if (points.length > 28 && (carried || (choice.kind === "columns" && choice.bucket === "week"))) {
       const weeks = weeklyBuckets(points, previous);
       const others = other ? weeklyBuckets(other.points) : null;
       const data = weeks.map((b, i) => ({ date: b.date, label: `${day(b.start)} to ${day(b.date)}`, value: b.value, ...(others ? { beside: others[i].value } : { previous: b.previous }) }));
@@ -160,5 +164,5 @@ export function Trend({
     const label = monthly ? monthOf(p.date) : p.label;
     return { date: p.date, value: p.value, previous: before(i, points.length), ...(label ? { label } : {}) };
   });
-  return <TimeChart data={data} series={seriesOf(data)} label={label} form={position ? "position" : "line"} dots={choice.dots} misses={misses} monthly={monthly} height={height} fill={fill} format={fmt} table={table} />;
+  return <TimeChart data={data} series={seriesOf(data)} label={label} form={position ? "position" : "line"} dots={choice.kind === "line" && choice.dots} misses={misses} monthly={monthly} height={height} fill={fill} format={fmt} table={table} />;
 }
