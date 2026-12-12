@@ -44,7 +44,8 @@ describe("KeywordsBoard", () => {
   it("shows the four figures and the way to Rankings", () => {
     const html = draw();
     for (const label of ["Visibility", "Top 3", "On page one", "Tracked position"]) expect(html).toContain(label);
-    expect(html.replace(/<[^>]+>/g, "")).toContain("5 of 20");
+    // The digits and the word between them are set in separate spans.
+    expect(html).toMatch(/>5<\/span><span[^>]*> of <\/span><span[^>]*>20</);
     expect(html).toContain("across 12 that rank");
     expect(html).toContain("Open Rankings");
   });
