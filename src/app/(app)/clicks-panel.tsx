@@ -15,6 +15,8 @@ const OPTIONS = Object.keys(RANGES) as Range[];
 
 const sum = (days: ClicksHistory["days"]) => days.reduce((n, d) => n + d.clicks, 0);
 const points = (days: ClicksHistory["days"]) => days.map((d) => ({ date: d.date, value: d.clicks }));
+/** Impressions day for day, when the history carries them. */
+const shown = (days: ClicksHistory["days"]) => (days.every((d) => d.impressions != null) ? { label: "Impressions", points: days.map((d) => ({ date: d.date, value: d.impressions ?? null })) } : undefined);
 
 /** Clicks from Google over the period, against the same length before it. Stored data only, so changing the range costs nothing. */
 export function ClicksPanel({ history, headingAs: Heading = "h2" }: { history: ClicksHistory; headingAs?: "h2" | "div" }) {
@@ -44,7 +46,7 @@ export function ClicksPanel({ history, headingAs: Heading = "h2" }: { history: C
         {change && <Delta {...change} />}
         {change && <span>vs the {n} before</span>}
       </p>
-      <Trend points={points(current)} previous={points(before)} label="Clicks" previousLabel={`Previous ${n} days`} counts noun="day" fill />
+      <Trend points={points(current)} previous={points(before)} beside={shown(current)} label="Clicks" previousLabel={`Previous ${n} days`} counts noun="day" fill area />
     </section>
   );
 }

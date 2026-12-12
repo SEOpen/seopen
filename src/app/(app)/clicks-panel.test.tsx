@@ -12,6 +12,23 @@ describe("ClicksPanel", () => {
     expect(html).toContain('<span class="font-sans"> clicks</span>');
   });
 
+  it("draws impressions beside clicks on their own scale, in place of the period before", () => {
+    const days = history((i) => i % 3, 56).days.map((d, i) => ({ ...d, impressions: 40 + i }));
+    const html = renderToStaticMarkup(<ClicksPanel history={{ days }} />);
+    expect(html).toContain("Impressions (own scale)");
+    expect(html).not.toContain("Previous 28 days");
+  });
+
+  it("keeps the period before when the history has no impressions", () => {
+    const html = renderToStaticMarkup(<ClicksPanel history={history((i) => i % 3, 56)} />);
+    expect(html).toContain("Previous 28 days");
+    expect(html).not.toContain("Impressions");
+  });
+
+  it("still says a count is too small to chart", () => {
+    expect(renderToStaticMarkup(<ClicksPanel history={history((i) => (i === 3 || i === 9 ? 1 : 0))} />)).toContain("too few to chart");
+  });
+
   it("gets one click right", () => {
     expect(renderToStaticMarkup(<ClicksPanel history={history((i) => (i === 0 ? 1 : 0))} />)).toContain("> click</span>");
   });
