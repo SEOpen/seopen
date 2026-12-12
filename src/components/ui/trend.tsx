@@ -35,6 +35,10 @@ function Note({ children }: { children: React.ReactNode }) {
  * reading in the notes ("check", "crawl"). `monthly`: one reading a month, so nothing claims a particular
  * day. `misses`: tracked positions, where a null is a check that found nothing, so the chart marks it and
  * no note can call the keyword steady. `empty` shows when there's nothing at all.
+ *
+ * `area` is the Overview's one departure from the rule: its clicks chart is the page's main picture, so
+ * sparse counts draw as a daily line over a soft fill, not as weekly columns. The text forms still apply.
+ * `beside` draws a second measure in other units on its own scale, in place of the period before.
  */
 export function Trend({
   points,
@@ -49,6 +53,8 @@ export function Trend({
   noun = "reading",
   height = 220,
   fill = false,
+  area = false,
+  beside,
   table = true,
   empty = null,
 }: {
@@ -66,6 +72,10 @@ export function Trend({
   height?: number;
   /** A chart takes the height its parent's column has to give, down to `height`. */
   fill?: boolean;
+  /** A daily line over a soft fill where the rule would give columns or a plain line. */
+  area?: boolean;
+  /** A second measure, day for day with `points`, drawn quietly on its own scale. Only with `area`. */
+  beside?: { points: SeriesPoint[]; label: string };
   table?: boolean;
   empty?: React.ReactNode;
 }) {
@@ -121,6 +131,22 @@ export function Trend({
   const before = (i: number, length: number) => previous?.[(previous?.length ?? 0) - (length - i)]?.value ?? null;
   // From what's drawn, not what came in: a week with an unstored day has no earlier total, so a period with no whole week has nothing to key.
   const seriesOf = (rows: { previous: number | null }[]) => [{ key: "value", label }, ...(rows.some((r) => r.previous != null) ? [{ key: "previous", label: previousLabel, role: "previous" as const }] : [])];
+
+  const areaSeries = (other: { label: string } | null, rows: Record<string, unknown>[], name = label) =>
+    other ? [{ key: "value", label: name }, { key: "beside", label: other.label, role: "context" as const, ownScale: true }] : seriesOf(rows.map((r) => ({ previous: typeof r.previous === "number" ? r.previous : null }))).map((x) => (x.key === "value" ? { ...x, label: name } : x));
+
+  if (area) {
+    const other = beside && beside.points.length === points.length ? beside : null;
+    // Past four weeks a sparse count's days are a comb of ones and zeros, so they're summed by week, as the columns would be.
+    if (choice.kind === "columns" && choice.bucket === "week" && points.length > 28) {
+      const weeks = weeklyBuckets(points, previous);
+      const others = other ? weeklyBuckets(other.points) : null;
+      const data = weeks.map((b, i) => ({ date: b.date, label: `${day(b.start)} to ${day(b.date)}`, value: b.value, ...(others ? { beside: others[i].value } : { previous: b.previous }) }));
+      return <TimeChart data={data} series={areaSeries(other, data, `${label} a week`)} label={`${label} a week`} form="line" area height={height} fill={fill} format={fmt} table={table} />;
+    }
+    const data = points.map((p, i) => ({ date: p.date, value: p.value, ...(other ? { beside: other.points[i].value } : { previous: before(i, points.length) }) }));
+    return <TimeChart data={data} series={areaSeries(other, data)} label={label} form="line" dots={points.length <= 7} area height={height} fill={fill} format={fmt} table={table} />;
+  }
 
   if (choice.kind === "columns") {
     const weekly = choice.bucket === "week";

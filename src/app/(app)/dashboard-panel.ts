@@ -17,7 +17,7 @@ const QUERY_LOOKUP = 1000;
 
 export interface ClicksHistory {
   /** Every day in stored history, oldest first. A day with no row had no impressions, so it counts as zero. */
-  days: { date: string; clicks: number }[];
+  days: { date: string; clicks: number; impressions?: number }[];
 }
 
 /** Daily clicks across stored Search Console history, for the chart. Database reads only. */
@@ -29,9 +29,9 @@ export async function loadClicksHistory(project: Project): Promise<ClicksHistory
   const earliest = addDays(range.last, -(HISTORY_DAYS - 1));
   const start = range.first > earliest ? range.first : earliest;
   const rows = await gscSeries(scope, { start, end: range.last });
-  const byDate = new Map(rows.map((r) => [r.date, r.clicks]));
+  const byDate = new Map(rows.map((r) => [r.date, r]));
   const days: ClicksHistory["days"] = [];
-  for (let date = start; date <= range.last; date = addDays(date, 1)) days.push({ date, clicks: byDate.get(date) ?? 0 });
+  for (let date = start; date <= range.last; date = addDays(date, 1)) days.push({ date, clicks: byDate.get(date)?.clicks ?? 0, impressions: byDate.get(date)?.impressions ?? 0 });
   return { days };
 }
 

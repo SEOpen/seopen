@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { chartSummary, legendSeries, niceTicks, positionTicks, rulerLabels, timeOf } from "@/lib/chart-rule";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,12 @@ export interface ChartSeries {
   role?: "primary" | "previous" | "context" | "entity";
   /** For role "entity": the entity's own colour, so filtering never repaints the survivors. */
   color?: string;
+  /**
+   * A measure in other units beside the one the axis reads (impressions beside clicks): drawn against its own
+   * highest value, with no ticks, so it shows its shape and not its size. The key says so; the hover and the
+   * table give its numbers.
+   */
+  ownScale?: boolean;
 }
 
 const STROKE: Record<NonNullable<ChartSeries["role"]>, string> = {
@@ -115,6 +121,7 @@ export function TimeChart({
   monthly = false,
   height = 220,
   fill = false,
+  area = false,
   yMax,
   format = (v) => formatNumber(v),
   axisFormat,
@@ -137,6 +144,8 @@ export function TimeChart({
   height?: number;
   /** Takes the height its parent's flex column has to give, down to `height`, so a chart beside a taller rail leaves no void. */
   fill?: boolean;
+  /** For form "line": a soft fill under the first series, fading to nothing at the axis. The Overview's clicks only. */
+  area?: boolean;
   /** Holds the value axis at least this high, so small multiples can be compared. Not for form "position". */
   yMax?: number;
   format?: (v: number) => string;
@@ -185,7 +194,8 @@ export function TimeChart({
   const pad = form === "columns" ? bucketMs / 2 : 0;
   const x = (t: number) => (end + pad === start - pad ? LEFT + plotW / 2 : LEFT + ((t - (start - pad)) / (end + pad - (start - pad))) * plotW);
 
-  const values = data.flatMap((r) => series.map((s) => r[s.key]).filter((v): v is number => typeof v === "number" && !Number.isNaN(v)));
+  const numbers = (s: ChartSeries) => data.map((r) => r[s.key]).filter((v): v is number => typeof v === "number" && !Number.isNaN(v));
+  const values = series.filter((s) => !s.ownScale).flatMap(numbers);
   const position = form === "position";
   const maxV = axisMax(values, position, yMax);
   const ticks = position ? positionTicks(Math.max(maxV, 20)) : niceTicks(maxV, values.every(Number.isInteger));
@@ -195,6 +205,10 @@ export function TimeChart({
     const f = (v - lo) / (hi - lo || 1);
     return position ? TOP + f * plotH : TOP + (1 - f) * plotH;
   };
+  // A series on its own scale tops out a little under the plot's top, so it never rides the frame.
+  const ownTop = new Map(series.filter((s) => s.ownScale).map((s) => [s.key, Math.max(...numbers(s), 0)]));
+  const yOf = (s: ChartSeries) => (s.ownScale ? (v: number) => TOP + (1 - (v / (ownTop.get(s.key) || 1)) * 0.92) * plotH : y);
+  const areaId = `area${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
 
   // One tick per reading when they stand clear of each other; weekly otherwise; none rather than a false scale.
   const fine = useMemo(() => {
@@ -272,6 +286,7 @@ export function TimeChart({
                 </svg>
               )}
               {s.label}
+              {s.ownScale && " (own scale)"}
             </span>
           ))}
           {hasMisses && (
@@ -333,7 +348,7 @@ export function TimeChart({
               {form === "columns" ? (
                 <Columns data={data} times={times} x={x} y={y} baseline={y(0)} primary={drawn[0] ?? series[0]} previous={series.find((s) => s.role === "previous")} bucket={plotW / Math.max(1, data.length)} active={active} />
               ) : (
-                [...series].sort((a, b) => order(b) - order(a)).map((s) => <Lines key={s.key} data={data} times={times} series={s} x={x} y={y} dots={dots} />)
+                [...series].sort((a, b) => order(b) - order(a)).map((s) => <Lines key={s.key} data={data} times={times} series={s} x={x} y={yOf(s)} dots={dots} area={area && s === drawn[0] ? { id: areaId, baseline: y(lo) } : undefined} />)
               )}
 
               {/* Marked days, under the crosshair: dashed, so they never read as a series. */}
@@ -368,7 +383,7 @@ export function TimeChart({
                   <line x1={activeX} x2={activeX} y1={TOP} y2={TOP + plotH} stroke="var(--tick-major)" />
                   {series.map((s) => {
                     const v = data[active][s.key];
-                    return typeof v === "number" ? <circle key={s.key} cx={activeX} cy={y(v)} r="4" fill={stroke(s)} stroke="var(--surface)" strokeWidth="2" /> : null;
+                    return typeof v === "number" ? <circle key={s.key} cx={activeX} cy={yOf(s)(v)} r="4" fill={stroke(s)} stroke="var(--surface)" strokeWidth="2" /> : null;
                   })}
                 </g>
               )}
@@ -391,28 +406,48 @@ export function TimeChart({
   );
 }
 
-function Lines({ data, times, series: s, x, y, dots }: { data: ChartRow[]; times: number[]; series: ChartSeries; x: (t: number) => number; y: (v: number) => number; dots: boolean }) {
+function Lines({ data, times, series: s, x, y, dots, area }: { data: ChartRow[]; times: number[]; series: ChartSeries; x: (t: number) => number; y: (v: number) => number; dots: boolean; area?: { id: string; baseline: number } }) {
   const color = stroke(s);
   const quiet = s.role === "previous" || s.role === "context";
   // Straight segments, broken at every null. A point with no neighbour is a dot, or it would vanish.
   let d = "";
   let run = 0;
   const lone: number[] = [];
+  // The fill under each unbroken run, closed down to the axis.
+  let under = "";
+  const close = (end: number) => {
+    if (area && run > 1) under += `L${x(times[end]).toFixed(1)},${area.baseline.toFixed(1)}L${x(times[end - run + 1]).toFixed(1)},${area.baseline.toFixed(1)}Z`;
+  };
   data.forEach((r, i) => {
     const v = r[s.key];
     if (typeof v !== "number") {
       if (run === 1) lone.push(i - 1);
+      close(i - 1);
       run = 0;
       return;
     }
-    d += `${run ? "L" : "M"}${x(times[i]).toFixed(1)},${y(v).toFixed(1)}`;
+    const point = `${x(times[i]).toFixed(1)},${y(v).toFixed(1)}`;
+    d += `${run ? "L" : "M"}${point}`;
+    if (area) under += `${run ? "L" : "M"}${point}`;
     run++;
   });
   if (run === 1) lone.push(data.length - 1);
+  close(data.length - 1);
   const lastIdx = data.findLastIndex((r) => typeof r[s.key] === "number");
   const marks = dots ? data.flatMap((r, i) => (typeof r[s.key] === "number" ? [i] : [])) : quiet || lastIdx < 0 ? [] : [lastIdx];
   return (
     <g>
+      {area && under && (
+        <>
+          <defs>
+            <linearGradient id={area.id} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={color} stopOpacity="0.22" />
+              <stop offset="1" stopColor={color} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={under} fill={`url(#${area.id})`} />
+        </>
+      )}
       <path d={d} fill="none" stroke={color} strokeWidth={quiet ? 1.5 : 2} strokeDasharray={s.role === "previous" ? "4 4" : undefined} strokeLinejoin="round" />
       {[...new Set([...lone, ...marks])].map((i) => (
         <circle key={i} cx={x(times[i])} cy={y(data[i][s.key] as number)} r={quiet ? 2.5 : 3.5} fill={color} stroke="var(--surface)" strokeWidth="2" />
