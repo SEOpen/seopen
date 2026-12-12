@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
+import { projectIdFromPath } from "@/lib/project-cookie";
 import { cn } from "@/lib/utils";
 import { TabsPlaceholder } from "./page-skeleton";
 import { docsHelpHref, edgeFade, revealLeft, tabHref } from "./tab-href";
@@ -32,10 +33,15 @@ function HelpLink({ href, className }: { href: string; className: string }) {
  * Link-based sub-navigation. Each tab's href is a full path; the active tab matches the pathname.
  * `helpHref` adds a quiet link: at the end of the row outside the part that scrolls, or on a phone,
  * where it would take room from the tabs, at the far end of the part that scrolls.
+ *
+ * `param` is for views of one page kept in its query (the Overview's `?view=`): the active tab is the one
+ * whose href carries the page's value for it, the first tab when none does, and a tab's href is used as
+ * written, so the view never follows a reader to the next tab.
  */
-export function Tabs({ tabs, helpHref }: { tabs: { href: string; label: string; also?: readonly string[] }[]; helpHref?: string | null }) {
+export function Tabs({ tabs, helpHref, param }: { tabs: { href: string; label: string; also?: readonly string[] }[]; helpHref?: string | null; param?: string }) {
   const pathname = usePathname();
-  const search = useSearchParams().toString();
+  const query = useSearchParams();
+  const search = query.toString();
   // The longest tab path that prefixes the pathname wins, so /keywords/lists/3 highlights "Lists", not "Overview".
   const holds = (h: string) => pathname === h || pathname.startsWith(`${h}/`);
   // A detail page whose address isn't under its list's (`also`) lights the list's tab, ahead of the row's first tab, which every path is under.
@@ -45,6 +51,8 @@ export function Tabs({ tabs, helpHref }: { tabs: { href: string; label: string; 
       .map((t) => t.href.split("?")[0])
       .filter(holds)
       .sort((a, b) => b.length - a.length)[0];
+  const viewOf = (href: string) => new URLSearchParams(href.split("?")[1] ?? "").get(param ?? "");
+  const activeView = param ? (tabs.find((t) => viewOf(t.href) === query.get(param)) ?? tabs[0])?.href : undefined;
   const navRef = useRef<HTMLElement>(null);
 
   // Sets the row's own scroll rather than calling scrollIntoView, which also moves the page when the row is off-screen, as after going back.
@@ -54,7 +62,7 @@ export function Tabs({ tabs, helpHref }: { tabs: { href: string; label: string; 
     if (!nav || !tab) return;
     const left = tab.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
     nav.scrollLeft = revealLeft(left, tab.offsetWidth, nav.scrollLeft, nav.clientWidth);
-  }, [activeHref]);
+  }, [activeHref, activeView]);
 
   // Written straight to the element, so scrolling doesn't re-render the row. The tabs are watched as well, because a late font changes their widths.
   useEffect(() => {
@@ -80,11 +88,13 @@ export function Tabs({ tabs, helpHref }: { tabs: { href: string; label: string; 
       {/* Scrolls sideways on a narrow screen instead of widening the page. */}
       <nav ref={navRef} aria-label="Sections" className={cn("flex min-w-0 flex-1 scroll-px-6 gap-6 overflow-x-auto [scrollbar-width:none]", FADES)}>
         {tabs.map((t) => {
-          const active = t.href.split("?")[0] === activeHref;
+          const active = param ? t.href === activeView : t.href.split("?")[0] === activeHref;
           return (
             <Link
               key={t.href}
-              href={tabHref(t.href, search)}
+              href={param ? t.href : tabHref(t.href, search)}
+              // Opening /projects/<id> switches the project cookie, so a prefetch never reaches it.
+              prefetch={projectIdFromPath(t.href.split("?")[0]) ? false : undefined}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "shrink-0 border-b-2 py-2.5 text-sm whitespace-nowrap transition-colors duration-[120ms] ease-instrument focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
@@ -104,10 +114,10 @@ export function Tabs({ tabs, helpHref }: { tabs: { href: string; label: string; 
 }
 
 /** Tabs with the Suspense they need: they read the query, so the static shell can't wait for them. The row's first tab says which part of the Guide it links to. */
-export function ModuleTabs({ tabs }: { tabs: { href: string; label: string; also?: readonly string[] }[] }) {
+export function ModuleTabs({ tabs, param }: { tabs: { href: string; label: string; also?: readonly string[] }[]; param?: string }) {
   return (
     <Suspense fallback={<TabsPlaceholder />}>
-      <Tabs tabs={tabs} helpHref={docsHelpHref(tabs[0]?.href)} />
+      <Tabs tabs={tabs} helpHref={docsHelpHref(tabs[0]?.href)} param={param} />
     </Suspense>
   );
 }

@@ -29,6 +29,7 @@ import * as ga4 from "@/modules/google/ga4-dashboard.fixtures";
 import * as keywords from "@/modules/keywords/dashboard.fixtures";
 import * as local from "@/modules/local/dashboard.fixtures";
 import * as rank from "@/modules/rank/dashboard.fixtures";
+import { KeywordsBoard } from "../../overview-keywords";
 import { buildHeadlines, scheduleRows } from "../../dashboard-headlines";
 import { withFailures, type ModuleResult } from "../../dashboard-load";
 import { DASHBOARD_MODULES } from "../../dashboard-modules";
@@ -273,6 +274,14 @@ export default function CardPreviewPage() {
                 <PageSkeleton label={`Example: ${shape}`} shape={shape} tabs={shape !== "form" && shape !== "home"} />
               </div>
             ))}
+          </div>
+        </section>
+        <section>
+          <h2 className="mb-3 text-sm font-medium">Overview, Keywords view: tracked with a trend, one check, and nothing tracked</h2>
+          <div className="flex flex-col gap-6">
+            <KeywordsBoard rank={rank.fixtures.full} waiting={null} included keywords={null} />
+            <KeywordsBoard rank={rank.fixtures.sparse} waiting={null} included keywords={null} />
+            <KeywordsBoard rank={null} waiting={null} included keywords={null} />
           </div>
         </section>
         <section aria-label="What changed">
