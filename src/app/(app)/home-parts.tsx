@@ -115,10 +115,10 @@ export function AttentionRows({ items, more }: { items: readonly AttentionItem[]
             <Link href={item.href} prefetch={false} className={cn("group flex items-start gap-3 px-5 py-3 transition-colors duration-[120ms] ease-instrument hover:bg-fg/[0.035] focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-accent")}>
               {/* A dot beside the words, never colour alone: red is a failure, the quiet one is work to do. */}
               <span aria-hidden className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", item.tone === "bad" ? "bg-bad" : "bg-line-strong")} />
-              {/* The action sits on the title's line, so the detail under it has the row's whole width. */}
+              {/* A title may take two lines, so a page path at its end is never cut; the detail keeps to one. The action sits on the title's line, so the detail has the row's whole width. */}
               <span className="min-w-0 flex-1">
                 <span className="flex items-start gap-3">
-                  <span className="line-clamp-1 min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">{item.title}</span>
+                  <span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere]">{item.title}</span>
                   <span className="mt-px inline-flex min-h-5 shrink-0 items-center gap-1 text-xs font-medium text-accent">
                     {item.action}
                     <ArrowRight aria-hidden className="size-3.5 transition-transform duration-[120ms] ease-instrument group-hover:translate-x-0.5 motion-reduce:transition-none" strokeWidth={1.5} />
