@@ -10,6 +10,7 @@ import { ModuleRow, ModuleRows, ModuleView, type AnyDashboardModule } from "@/co
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { StatusLine } from "@/components/ui/status-line";
+import { ModuleTabs } from "@/components/ui/tabs";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { RetryButton } from "@/components/ui/retry-button";
 import { RunList } from "@/components/ui/run-list";
@@ -41,6 +42,8 @@ import { buildHeadlines, HEADLINE_MODULES, scheduleRows, waitingEmpty } from "./
 import { LOAD_TIMEOUT_MS, loadFailures, loadModules, withFailures, withTimeout } from "./dashboard-load";
 import { loadPanel } from "./dashboard-panel";
 import { AttentionRows, FirstResults, ScheduleList } from "./home-parts";
+import { KeywordsView } from "./overview-keywords";
+import { MODULES_WITH_A_VIEW, viewTabs, type OverviewView } from "./overview-views";
 import { PanelKeywordsTable } from "./panel-keywords";
 
 const PLANS_HREF = rules.plansHref ?? "/";
@@ -62,8 +65,11 @@ const inlineLink = cn("underline-offset-3 hover:underline", linkFocus);
  * answers three questions, top to bottom: what is running (and what runs on its own, and when), what
  * needs attention (a short list, each with one next action), and what changed (the sentence, its
  * figures, the clicks chart and what the fixes did). A row per module with data follows.
+ *
+ * `view` is a tab under the title (`overview-views.ts`): the board, or one module's numbers on this page.
+ * A module with a view has no panel on the board.
  */
-export async function ProjectDashboard({ project }: { project: Project }) {
+export async function ProjectDashboard({ project, view = "overview" }: { project: Project; view?: OverviewView }) {
   const comps = await listCompetitors(projectScope(project));
   return (
     <>
@@ -92,9 +98,16 @@ export async function ProjectDashboard({ project }: { project: Project }) {
           />
         }
       />
-      <Suspense fallback={<PageSkeleton header={false} shape="home" label="Loading overview" />}>
-        <Modules project={project} />
-      </Suspense>
+      <ModuleTabs tabs={viewTabs(project.id)} param="view" />
+      {view === "keywords" ? (
+        <Suspense fallback={<PageSkeleton header={false} shape="report" label="Loading keywords" />}>
+          <KeywordsView project={project} />
+        </Suspense>
+      ) : (
+        <Suspense fallback={<PageSkeleton header={false} shape="home" label="Loading overview" />}>
+          <Modules project={project} />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -179,6 +192,8 @@ async function Modules({ project }: { project: Project }) {
   const notice = nothingYet && waiting.length > 0 ? waitingEmpty(project.name, { free, modules: waiting.map(({ module: m }) => m.label), time: zonedJobTime("06:00", timeZone) }) : null;
   // A crawl in flight keeps the page fresh, as Site audit does, so its count moves and its results replace it when it ends.
   const crawling = loaded.some(({ module, data }) => module.id === "audit" && !!(data as AuditDashboardData).running);
+  // A module with a view of its own is read there in full, so it has no panel here.
+  const panels = loaded.filter(({ module }) => !MODULES_WITH_A_VIEW.has(module.id));
 
   return (
     <>
@@ -282,9 +297,9 @@ async function Modules({ project }: { project: Project }) {
           </Panel>
         )}
 
-        {headlines && hasResults && loaded.length > 0 && (
+        {headlines && hasResults && panels.length > 0 && (
           <div className="grid gap-4 @4xl/main:grid-cols-2">
-            {loaded.map(({ module, data, note }) => (
+            {panels.map(({ module, data, note }) => (
               <ModuleView key={module.id} module={module} data={data} note={note} icon={moduleIcon(module.id)} />
             ))}
           </div>
