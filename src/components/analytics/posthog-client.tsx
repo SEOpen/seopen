@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { INGEST_PATH } from "@/lib/analytics/config";
 import { sanitizeEvent } from "@/lib/analytics/sanitize";
 
-type Props = { apiKey: string; uiHost: string; userId: string; workspaceId: number; plan: string };
+type Props = { apiKey: string; uiHost: string; userId: string; workspaceId: number; plan: string; internal: boolean };
 
 /**
  * PostHog in the signed-in app (the marketing site has its own cookieless one, site-posthog.tsx). Events go to
@@ -20,8 +20,10 @@ type Props = { apiKey: string; uiHost: string; userId: string; workspaceId: numb
  * on from PostHog's side. No external PostHog scripts load at all. Nothing is stored in the browser
  * (memory persistence, so no consent banner is needed under EU ePrivacy rules): each page load starts a fresh
  * anonymous id, and identify() ties events to the account id. Ids, the workspace and the plan are the only things we add: never an email or a domain.
+ * The operator's own accounts (`internal`) also get PostHog's `$internal_or_test_user` person property, so its
+ * test-account filter drops them, and their server and MCP events too, which share the person.
  */
-export function PostHogClient({ apiKey, uiHost, userId, workspaceId, plan }: Props) {
+export function PostHogClient({ apiKey, uiHost, userId, workspaceId, plan, internal }: Props) {
   useEffect(() => {
     if (!posthog.__loaded) {
       clearLegacyStorage(apiKey);
@@ -60,7 +62,8 @@ export function PostHogClient({ apiKey, uiHost, userId, workspaceId, plan }: Pro
     posthog.identify(userId);
     posthog.group("workspace", String(workspaceId), { plan });
     posthog.register({ workspace_id: workspaceId, plan });
-  }, [apiKey, uiHost, userId, workspaceId, plan]);
+    if (internal) posthog.setInternalOrTestUser();
+  }, [apiKey, uiHost, userId, workspaceId, plan, internal]);
 
   return null;
 }

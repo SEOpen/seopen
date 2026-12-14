@@ -75,6 +75,15 @@ describe("MCP analytics", () => {
     }
   });
 
+  it("doesn't record tool listings", async () => {
+    const { capture, fetch } = setup();
+    const client = await connect(fetch as typeof globalThis.fetch);
+    await client.listTools();
+    await client.callTool({ name: "get_rankings", arguments: { project: "example.com", context: "Check rankings" } });
+    await vi.waitFor(() => expect(captured(capture).some((e) => e.event === "$mcp_tool_call")).toBe(true));
+    expect(captured(capture).map((e) => e.event)).not.toContain("$mcp_tools_list");
+  });
+
   it("does nothing without a PostHog client", () => {
     const server = new McpServer({ name: "seopen", version: "1.0.0" });
     const register = server.registerTool;

@@ -8,6 +8,7 @@ import { posthogHost, posthogKey } from "./config";
  */
 export type AnalyticsEvent =
   | "user_signed_up"
+  | "email_verified"
   | "project_created"
   | "project_deleted"
   | "workspace_deleted"
