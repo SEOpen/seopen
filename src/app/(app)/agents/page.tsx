@@ -13,6 +13,7 @@ import { listConnectedApps } from "@/lib/mcp/oauth";
 import { cn } from "@/lib/utils";
 import { rules } from "@/plan-policy/rules";
 import { currentWorkspace } from "@/lib/workspace/current";
+import { ConnectAppNote } from "@/public-signup/agents";
 
 export const metadata = { title: "Agents" };
 
@@ -105,6 +106,7 @@ export default async function AgentsPage() {
         />
         <CardBody>
           <code className="block rounded-sm bg-surface-2 px-2 py-1 font-mono text-xs break-all">{endpoint}</code>
+          <ConnectAppNote />
         </CardBody>
       </Card>
       <Card>

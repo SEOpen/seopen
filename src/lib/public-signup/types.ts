@@ -58,3 +58,10 @@ export type UnconfirmedHelp = (props: { email: string; next: string }) => ReactN
  * "Only for you" section, such as a switch for the emails it sends new accounts. None here.
  */
 export type SettingsCards = (props: { userId: string; email: string }) => ReactNode | Promise<ReactNode>;
+
+/**
+ * `@/public-signup/agents`, `ConnectAppNote`: a hosted service's line under the server's address on
+ * the Agents page, such as a link to its listing in an app's plugin directory. A listing points at
+ * the hosted service's own server, so a self-hosted copy has none. None here.
+ */
+export type ConnectAppNote = () => ReactNode;
