@@ -36,6 +36,8 @@ export const GLOBAL_TABLES = [
   // Who is fetching an api_cache key right now: keys span workspaces, as api_cache's do.
   "api_cache_claims",
   "users",
+  // Once-only emails to a person (src/db/schema/auth.ts), which belong to the account like its sessions.
+  "user_emails",
   "sessions",
   "accounts",
   "verifications",

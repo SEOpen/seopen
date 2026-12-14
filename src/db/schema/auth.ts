@@ -1,4 +1,4 @@
-import { bigint, boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 // Better Auth's tables (src/lib/auth). Better Auth makes the text ids; column names follow its
 // defaults with usePlural, so `pnpm db:generate` and Better Auth agree without field mappings.
@@ -68,6 +68,23 @@ export const accounts = pgTable(
     updatedAt: ts().notNull().defaultNow(),
   },
   (t) => [index().on(t.userId)],
+);
+
+/**
+ * Emails a hosted service sends a person once, by kind (src/lib/public-signup/types.ts says where a
+ * hosted service plugs in). A send claims its row with an insert that does nothing on conflict, so of
+ * any number of tries only one goes out. Always empty in this repo: a self-hosted copy sends none.
+ */
+export const userEmails = pgTable(
+  "user_emails",
+  {
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text().notNull(),
+    sentAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind] })],
 );
 
 /** Email verification and password reset tokens. */
