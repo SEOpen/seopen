@@ -25,6 +25,7 @@ import { deleteWorkspaceDescription } from "@/lib/workspace/delete-copy";
 import { exportTablesFor } from "@/lib/workspace/export";
 import { exportLabel } from "@/lib/workspace/export-labels";
 import { currentTimeZone, currentWorkspace } from "@/lib/workspace/current";
+import { SettingsCards } from "@/public-signup/settings";
 
 export const metadata = { title: "Workspace settings" };
 
@@ -150,6 +151,7 @@ export default async function SettingsPage() {
                 </CardBody>
               </Card>
             )}
+            <SettingsCards userId={user.id} email={user.email} />
             {password && (
               <Card>
                 <CardHeader
