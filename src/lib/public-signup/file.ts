@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 /** The parts of public sign-up core asks for (types.ts). */
-export const PUBLIC_SIGNUP_PARTS = ["server", "page", "client"] as const;
+export const PUBLIC_SIGNUP_PARTS = ["server", "page", "client", "settings"] as const;
 
 /**
  * The file `@/public-signup/<part>` resolves to, relative to the repo root: a hosted service's own

@@ -52,3 +52,9 @@ export interface PublicSignupPage {
  * password is right and whose address isn't confirmed. `next` is where they were going.
  */
 export type UnconfirmedHelp = (props: { email: string; next: string }) => ReactNode;
+
+/**
+ * `@/public-signup/settings`, `SettingsCards`: a hosted service's own cards in Workspace settings'
+ * "Only for you" section, such as a switch for the emails it sends new accounts. None here.
+ */
+export type SettingsCards = (props: { userId: string; email: string }) => ReactNode | Promise<ReactNode>;
