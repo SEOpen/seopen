@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { chartSummary, legendSeries, niceTicks, positionTicks, rulerLabels, timeOf } from "@/lib/chart-rule";
+import { alignedTicks, chartSummary, legendSeries, niceTicks, positionTicks, rulerLabels, timeOf } from "@/lib/chart-rule";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -21,9 +21,8 @@ export interface ChartSeries {
   /** For role "entity": the entity's own colour, so filtering never repaints the survivors. */
   color?: string;
   /**
-   * A measure in other units beside the one the axis reads (impressions beside clicks): drawn against its own
-   * highest value, with no ticks, so it shows its shape and not its size. The key says so; the hover and the
-   * table give its numbers.
+   * A measure in other units beside the one the left axis reads (impressions beside clicks): read off an axis
+   * of its own on the right, whose ticks sit on the left axis's gridlines. The key says which side. One series at most.
    */
   ownScale?: boolean;
 }
@@ -56,6 +55,8 @@ const order = (s: ChartSeries) => (s.role === "primary" || !s.role ? 0 : s.role 
 
 const LEFT = 44;
 const RIGHT = 12;
+/** Room for the right axis's numbers, when a series has its own scale. */
+const RIGHT_AXIS = 44;
 const TOP = 10;
 const BOTTOM = 34;
 const FINE_MIN_GAP = 6;
@@ -65,6 +66,10 @@ function dayLabel(date: string) {
   const hasTime = !/^\d{4}-\d{2}-\d{2}$/.test(date);
   return new Date(timeOf(date)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", hour: hasTime ? "numeric" : undefined, minute: hasTime ? "2-digit" : undefined, timeZone: hasTime ? undefined : "UTC" });
 }
+
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+/** The right axis's numbers: short past ten thousand, so they fit beside the plot. */
+const rightTick = (v: number) => (v >= 10_000 ? compact.format(v) : formatNumber(v));
 
 /**
  * What the value axis has to reach. `yMax` holds it higher so charts side by side share a scale. A rank
@@ -184,7 +189,9 @@ export function TimeChart({
   const times = useMemo(() => data.map((r) => timeOf(r.date)), [data]);
   const start = times[0] ?? 0;
   const end = times[times.length - 1] ?? 0;
-  const plotW = Math.max(0, width - LEFT - RIGHT);
+  const own = series.find((s) => s.ownScale);
+  const right = own ? RIGHT_AXIS : RIGHT;
+  const plotW = Math.max(0, width - LEFT - right);
   const drawnHeight = fill ? Math.max(height, boxHeight) : height;
   const plotH = drawnHeight - TOP - BOTTOM;
   const drawn = series.filter((s) => s.role !== "previous");
@@ -205,9 +212,9 @@ export function TimeChart({
     const f = (v - lo) / (hi - lo || 1);
     return position ? TOP + f * plotH : TOP + (1 - f) * plotH;
   };
-  // A series on its own scale tops out a little under the plot's top, so it never rides the frame.
-  const ownTop = new Map(series.filter((s) => s.ownScale).map((s) => [s.key, Math.max(...numbers(s), 0)]));
-  const yOf = (s: ChartSeries) => (s.ownScale ? (v: number) => TOP + (1 - (v / (ownTop.get(s.key) || 1)) * 0.92) * plotH : y);
+  // The right axis puts a round number on each of the left axis's lines, so one set of gridlines reads both.
+  const ownTicks = own ? alignedTicks(Math.max(...numbers(own), 0), ticks.length - 1) : [];
+  const yOf = (s: ChartSeries) => (s.ownScale ? (v: number) => TOP + (1 - v / ownTicks[ownTicks.length - 1]) * plotH : y);
   const areaId = `area${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
 
   // One tick per reading when they stand clear of each other; weekly otherwise; none rather than a false scale.
@@ -286,7 +293,7 @@ export function TimeChart({
                 </svg>
               )}
               {s.label}
-              {s.ownScale && " (own scale)"}
+              {s.ownScale && " (right axis)"}
             </span>
           ))}
           {hasMisses && (
@@ -344,6 +351,13 @@ export function TimeChart({
                   </text>
                 </g>
               ))}
+
+              {own &&
+                ownTicks.map((t) => (
+                  <text key={t} x={LEFT + plotW + 8} y={yOf(own)(t) + 4} className="fill-muted font-mono text-[11px]">
+                    {rightTick(t)}
+                  </text>
+                ))}
 
               {form === "columns" ? (
                 <Columns data={data} times={times} x={x} y={y} baseline={y(0)} primary={drawn[0] ?? series[0]} previous={series.find((s) => s.role === "previous")} bucket={plotW / Math.max(1, data.length)} active={active} />

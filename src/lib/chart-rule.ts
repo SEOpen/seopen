@@ -140,6 +140,17 @@ export function niceTicks(max: number, whole: boolean): number[] {
 }
 
 /**
+ * A second axis's ticks, one per gridline the first axis already drew, so both read off the same lines. `intervals`
+ * is the gaps between those lines. Whole numbers only: it counts things.
+ */
+export function alignedTicks(max: number, intervals: number): number[] {
+  const raw = Math.max(1, max / intervals);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((m) => m * mag).find((s) => s >= raw && Number.isInteger(s)) ?? 10 * mag;
+  return Array.from({ length: intervals + 1 }, (_, i) => i * step);
+}
+
+/**
  * Ticks for a position axis: 1 at the top, then the page boundaries that fall inside the range. An average
  * position has no ceiling, so past 100 the axis runs on in round steps to cover it. There the page marks
  * would sit on top of each other.

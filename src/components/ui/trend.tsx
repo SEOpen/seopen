@@ -19,6 +19,9 @@ const FORMATS = {
 
 export type TrendFormat = keyof typeof FORMATS;
 
+/** An area chart of counts reaches at least this high, so a day with one click isn't drawn as a full plot. */
+const AREA_FLOOR = 4;
+
 const dayOf = (date: string) => new Date(timeOf(date)).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const monthOf = (date: string) => new Date(timeOf(date)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -39,7 +42,7 @@ function Note({ children }: { children: React.ReactNode }) {
  * `area` is the Overview's one departure from the rule: its clicks chart is the page's main picture, so
  * sparse counts draw as a daily line over a soft fill, not as weekly columns. The text forms still apply,
  * except that a count too small or too flat to chart is drawn anyway when `beside` has a line to show.
- * `beside` draws a second measure in other units on its own scale, in place of the period before.
+ * `beside` draws a second measure in other units, read off a right axis, in place of the period before.
  */
 export function Trend({
   points,
@@ -75,7 +78,7 @@ export function Trend({
   fill?: boolean;
   /** A daily line over a soft fill where the rule would give columns or a plain line. */
   area?: boolean;
-  /** A second measure, day for day with `points`, drawn quietly on its own scale. Only with `area`. */
+  /** A second measure, day for day with `points`, drawn quietly and read off the right axis. Only with `area`. */
   beside?: { points: SeriesPoint[]; label: string };
   table?: boolean;
   empty?: React.ReactNode;
@@ -146,10 +149,10 @@ export function Trend({
       const weeks = weeklyBuckets(points, previous);
       const others = other ? weeklyBuckets(other.points) : null;
       const data = weeks.map((b, i) => ({ date: b.date, label: `${day(b.start)} to ${day(b.date)}`, value: b.value, ...(others ? { beside: others[i].value } : { previous: b.previous }) }));
-      return <TimeChart data={data} series={areaSeries(other, data, `${label} a week`)} label={`${label} a week`} form="line" area height={height} fill={fill} format={fmt} table={table} />;
+      return <TimeChart data={data} series={areaSeries(other, data, `${label} a week`)} label={`${label} a week`} form="line" area yMax={counts ? AREA_FLOOR : undefined} height={height} fill={fill} format={fmt} table={table} />;
     }
     const data = points.map((p, i) => ({ date: p.date, value: p.value, ...(other ? { beside: other.points[i].value } : { previous: before(i, points.length) }) }));
-    return <TimeChart data={data} series={areaSeries(other, data)} label={label} form="line" dots={points.length <= 7} area height={height} fill={fill} format={fmt} table={table} />;
+    return <TimeChart data={data} series={areaSeries(other, data)} label={label} form="line" dots={points.length <= 7} area yMax={counts ? AREA_FLOOR : undefined} height={height} fill={fill} format={fmt} table={table} />;
   }
 
   if (choice.kind === "columns") {

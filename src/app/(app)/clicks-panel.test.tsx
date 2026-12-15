@@ -12,11 +12,14 @@ describe("ClicksPanel", () => {
     expect(html).toContain('<span class="font-sans"> clicks</span>');
   });
 
-  it("draws impressions beside clicks on their own scale, in place of the period before", () => {
+  it("draws impressions beside clicks on a right axis, in place of the period before", () => {
     const days = history((i) => i % 3, 56).days.map((d, i) => ({ ...d, impressions: 40 + i }));
     const html = renderToStaticMarkup(<ClicksPanel history={{ days }} />);
-    expect(html).toContain("Impressions (own scale)");
+    expect(html).toContain("Impressions (right axis)");
     expect(html).not.toContain("Previous 28 days");
+    // 40 + i over the last 28 of 56 days, said in full above the chart.
+    expect(html).toContain('<span class="digits">2,282</span>');
+    expect(html).toContain('<span class="font-sans"> impressions</span>');
   });
 
   it("keeps the period before when the history has no impressions", () => {
@@ -33,7 +36,7 @@ describe("ClicksPanel", () => {
     const days = history((i) => (i === 3 || i === 9 ? 1 : 0)).days.map((d, i) => ({ ...d, impressions: 30 + (i % 5) * 4 }));
     const html = renderToStaticMarkup(<ClicksPanel history={{ days }} />);
     expect(html).not.toContain("too few to chart");
-    expect(html).toContain("Impressions (own scale)");
+    expect(html).toContain("Impressions (right axis)");
   });
 
   it("gets one click right", () => {
