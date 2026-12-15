@@ -14,6 +14,8 @@ type Range = keyof typeof RANGES;
 const OPTIONS = Object.keys(RANGES) as Range[];
 
 const sum = (days: ClicksHistory["days"]) => days.reduce((n, d) => n + d.clicks, 0);
+/** The period's impressions, or null when a day has none stored: part of a total would read as the whole. */
+const sumShown = (days: ClicksHistory["days"]) => (days.length && days.every((d) => d.impressions != null) ? days.reduce((n, d) => n + (d.impressions ?? 0), 0) : null);
 const points = (days: ClicksHistory["days"]) => days.map((d) => ({ date: d.date, value: d.clicks }));
 /** Impressions day for day, when the history carries them. */
 const shown = (days: ClicksHistory["days"]) => (days.every((d) => d.impressions != null) ? { label: "Impressions", points: days.map((d) => ({ date: d.date, value: d.impressions ?? null })) } : undefined);
@@ -26,6 +28,9 @@ export function ClicksPanel({ history, headingAs: Heading = "h2" }: { history: C
   const before = history.days.slice(-2 * n, -n);
   const total = sum(current);
   const change = before.length === n ? countDelta(total, sum(before)) : null;
+  const seen = sumShown(current);
+  const seenBefore = before.length === n ? sumShown(before) : null;
+  const seenChange = seen != null && seenBefore != null ? countDelta(seen, seenBefore) : null;
   const last = current[current.length - 1];
 
   return (
@@ -40,11 +45,17 @@ export function ClicksPanel({ history, headingAs: Heading = "h2" }: { history: C
         <span className="text-fg">
           <Digits text={`${formatNumber(total)} ${total === 1 ? "click" : "clicks"}`} />
         </span>
-        <span>
-          {current.length} day{current.length === 1 ? "" : "s"} to {last ? chartDay(last.date) : "–"}
-        </span>
         {change && <Delta {...change} />}
-        {change && <span>vs the {n} before</span>}
+        {seen != null && (
+          <span className="ml-1 text-fg">
+            <Digits text={`${formatNumber(seen)} ${seen === 1 ? "impression" : "impressions"}`} />
+          </span>
+        )}
+        {seenChange && <Delta {...seenChange} />}
+        <span className="ml-1">
+          {current.length} day{current.length === 1 ? "" : "s"} to {last ? chartDay(last.date) : "–"}
+          {change && `, vs the ${n} before`}
+        </span>
       </p>
       <Trend points={points(current)} previous={points(before)} beside={shown(current)} label="Clicks" previousLabel={`Previous ${n} days`} counts noun="day" fill area />
     </section>

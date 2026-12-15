@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartSummary, chooseChart, chooseLines, fillDays, legendSeries, niceTicks, positionTicks, rulerLabels, timeOf, weeklyBuckets } from "./chart-rule";
+import { alignedTicks, chartSummary, chooseChart, chooseLines, fillDays, legendSeries, niceTicks, positionTicks, rulerLabels, timeOf, weeklyBuckets } from "./chart-rule";
 
 const series = (values: (number | null)[]) => values.map((value, i) => ({ date: `2026-10-${String(i + 1).padStart(2, "0")}`, value }));
 
@@ -213,6 +213,19 @@ describe("axes", () => {
   it("always starts from zero with whole steps for counts", () => {
     expect(niceTicks(5, true)).toEqual([0, 2, 4, 6]);
     expect(niceTicks(0, true)).toEqual([0, 1]);
+  });
+
+  it("puts a whole, round number on each gridline for a second axis", () => {
+    expect(alignedTicks(312, 4)).toEqual([0, 80, 160, 240, 320]);
+    expect(alignedTicks(4_870, 4)).toEqual([0, 1_500, 3_000, 4_500, 6_000]);
+    expect(alignedTicks(9, 4)).toEqual([0, 3, 6, 9, 12]);
+    expect(alignedTicks(0, 4)).toEqual([0, 1, 2, 3, 4]);
+    for (const max of [1, 7, 33, 101, 999, 12_345, 1_000_000]) for (const n of [1, 3, 5]) {
+      const t = alignedTicks(max, n);
+      expect(t).toHaveLength(n + 1);
+      expect(t[n]).toBeGreaterThanOrEqual(max);
+      expect(t.every(Number.isInteger)).toBe(true);
+    }
   });
   it("marks positions at page boundaries only", () => {
     expect(positionTicks(14)).toEqual([1, 10, 20]);
