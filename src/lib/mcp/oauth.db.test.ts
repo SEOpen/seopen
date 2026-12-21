@@ -22,6 +22,12 @@ vi.mock("@/public-signup/server", async (original) => {
   const m = await original<typeof import("@/public-signup/server")>();
   return { ...m, signup: { ...m.signup, onSession: async () => undefined } };
 });
+// Keeps what analytics would send, so the connect events can be read.
+const events = vi.hoisted(() => [] as { user: string; event: string; properties: unknown; opts: unknown }[]);
+vi.mock("@/lib/analytics/server", () => ({
+  analyticsEnabled: () => true,
+  track: (user: string, event: string, properties: unknown, opts: unknown) => void events.push({ user, event, properties, opts }),
+}));
 // The metadata route waits for a request with `connection()`, which needs Next's request scope.
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), connection: async () => {} }));
 
@@ -227,6 +233,7 @@ describe.skipIf(!ready)("OAuth for the MCP endpoint", () => {
       expect(await oauth.readConsentRequest(page.searchParams)).toEqual({
         clientId: provider.info!.client_id,
         name: "Test agent",
+        app: "other_local",
         redirectHost: "127.0.0.1:33418",
         metadataHost: null,
         scopes: ["read", "write", "research", "offline_access"],
@@ -434,6 +441,39 @@ describe.skipIf(!ready)("OAuth for the MCP endpoint", () => {
           }),
         );
       expect((await consent("read write")).status).toBe(400);
+    });
+
+    it("counts each answer once, by the app's id from the list and never its name", async () => {
+      const answers = () => events.filter((e) => e.event === "app_connect_answered" && e.user === A.user.id);
+      const opts = { workspaceId: A.ws.id };
+      events.length = 0;
+      const yes = new MemoryProvider();
+      await sdkAuth(yes, { serverUrl: MCP_URL, fetchFn: appFetch });
+      const { consentPage } = await browserConsents(yes.authorizationUrl!, A, { accept: true, scope: "read write" });
+      expect(answers()).toEqual([{ user: A.user.id, event: "app_connect_answered", properties: { app: "other_local", answer: "allowed", write: true, research: false }, opts }]);
+      expect((await oauth.readConsentRequest(consentPage.searchParams))?.app).toBe("other_local");
+
+      events.length = 0;
+      const no = new MemoryProvider();
+      await sdkAuth(no, { serverUrl: MCP_URL, fetchFn: appFetch });
+      await browserConsents(no.authorizationUrl!, A, { accept: false });
+      expect(answers()).toMatchObject([{ properties: { app: "other_local", answer: "declined", write: false, research: false }, opts }]);
+
+      // An answer the provider refuses: a scope the app never asked for.
+      events.length = 0;
+      const url = new URL(no.authorizationUrl!);
+      url.searchParams.set("scope", "read");
+      const page = new URL((await auth.handler(new Request(url, { headers: { cookie: A.cookie } }))).headers.get("location")!, ORIGIN);
+      const refused = await auth.handler(
+        new Request(`${ORIGIN}/api/auth/oauth2/consent`, {
+          method: "POST",
+          headers: { cookie: A.cookie, origin: ORIGIN, "content-type": "application/json" },
+          body: JSON.stringify({ accept: true, scope: "read write", oauth_query: page.search.slice(1) }),
+        }),
+      );
+      expect(refused.status).toBe(400);
+      expect(answers()).toMatchObject([{ properties: { answer: "failed", write: false } }]);
+      expect(JSON.stringify(events)).not.toContain("Test agent");
     });
 
     it("sends the app back with access_denied when the person cancels", async () => {

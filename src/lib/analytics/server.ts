@@ -18,6 +18,8 @@ export type AnalyticsEvent =
   | "checkout_started"
   | "checkout_completed"
   | "api_key_created"
+  | "app_connect_shown"
+  | "app_connect_answered"
   | "setup_applied"
   | "waitlist_joined";
 

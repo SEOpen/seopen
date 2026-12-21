@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ConnectForm } from "@/components/auth/connect-form";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardBody } from "@/components/ui/card";
+import { track } from "@/lib/analytics/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { consentWorkspace, readConsentRequest } from "@/lib/mcp/oauth";
 
@@ -29,6 +30,7 @@ export default async function ConnectPage({ searchParams }: PageProps<"/connect"
 
   const request = await readConsentRequest(search);
   if (!request) {
+    track(user.id, "app_connect_shown", { app: null, state: "expired" });
     return (
       <Card>
         <CardBody className="flex flex-col gap-4">
@@ -41,6 +43,9 @@ export default async function ConnectPage({ searchParams }: PageProps<"/connect"
 
   const workspace = await consentWorkspace(user.id);
   const name = request.name?.trim() || "An app";
+  // The same cases the page below shows. Only `ready` has an Allow button.
+  const state = !workspace ? "no_workspace" : !workspace.active ? "suspended" : !request.scopes.includes("read") ? "no_read" : "ready";
+  track(user.id, "app_connect_shown", { app: request.app, state }, { workspaceId: workspace?.id });
 
   return (
     <Card>
