@@ -5,6 +5,7 @@ import { SignInForm } from "@/components/auth/sign-in-form";
 import { Card, CardBody } from "@/components/ui/card";
 import { Callout } from "@/components/ui/callout";
 import { googleLoginConfigured } from "@/lib/auth";
+import { connectingAppOf } from "@/lib/auth/connecting-app";
 import { safeCallback } from "@/lib/auth/redirect";
 import { signupPage } from "@/public-signup/page";
 
@@ -31,6 +32,11 @@ async function SignInCard({ searchParams }: Pick<PageProps<"/sign-in">, "searchP
   const error = typeof sp.error === "string" ? (errors[sp.error] ?? "Google sign-in didn't work. Try your email and password.") : null;
   // Sent here by SEOpen's OAuth server (src/lib/auth/oauth.ts): signing in carries on to the consent page.
   const connecting = typeof sp.sig === "string" && typeof sp.client_id === "string";
+  // Only says which listed app it is, for the sign-up link to pass on, so the signature needn't be checked here.
+  const app =
+    typeof sp.client_id === "string" && typeof sp.redirect_uri === "string" && connecting
+      ? await connectingAppOf(new URLSearchParams({ client_id: sp.client_id, redirect_uri: sp.redirect_uri }).toString()).catch(() => null)
+      : null;
 
   return (
     <Card>
@@ -39,7 +45,7 @@ async function SignInCard({ searchParams }: Pick<PageProps<"/sign-in">, "searchP
         {connecting && <p className="text-sm text-secondary">An app wants to connect to SEOpen. Sign in, then choose what it may do.</p>}
         {error && <Callout tone="bad" title={error} />}
         <SignInForm next={next} google={googleLoginConfigured} />
-        <signupPage.SignInFooter />
+        <signupPage.SignInFooter app={app} />
       </CardBody>
     </Card>
   );

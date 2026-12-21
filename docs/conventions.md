@@ -57,12 +57,14 @@ PostHog, on the free plan with no paid add-ons. Code: `src/lib/analytics/`.
 | `workspace_deleted` | `deleteWorkspaceOp` (the Delete this workspace form on `/settings`), `deleteWorkspaceAsAdminOp` and `deleteUserAsAdminOp` (the Delete forms in Admin); no MCP tool | `by` (`owner` or `admin`) |
 | `module_activated` | `module: "gsc"`: the Google OAuth callback, on every successful connection. `posthog`: the PostHog OAuth callback, on every successful connection. `plausible`: `connectPlausible`, on every key Plausible accepts. `umami`: `connectUmami`, on every credential Umami accepts. `rank`: the first keywords added to a project. `audit`: a project's first crawl. `ai`: the first prompts added to a project | `module`, `project_id` (not for `gsc`), plus `keywords`, `max_pages` or `prompts` and `platforms` |
 | `api_key_created` | `createApiKeyAction` (MCP (`/agents`)) | `write` (the key can make changes), `research` (the key can spend research credits) |
+| `app_connect_shown` | The consent page (`/connect`), each time it opens for a signed-in person | `app`, `state` (`ready`, or why there was no Allow: `expired`, `no_workspace`, `suspended`, `no_read`) |
+| `app_connect_answered` | Better Auth's `after` hook on `/oauth2/consent` (`trackConnectAnswer` in `src/lib/auth/connecting-app.ts`) | `app`, `answer` (`allowed`, `declined`, or `failed` when the provider refused it), `write`, `research` (what was allowed) |
 | `fixes_applied` | `markFixesApplied` (the MCP `mark_fix_applied` tool and the Fixes page) | `project_id`, `count`, `via` (`mcp` or `app`) |
 | `fixes_dismissed` | `dismissFixes` (the MCP `dismiss_fix` tool and the Fixes page) | `project_id`, `count`, `via` |
 | `setup_applied` | `applySetupOp` (the guided setup's Apply, `/projects/[id]/setup`) | `project_id`, `competitors`, `keywords`, `prompts`, `checks`, `failed_steps` |
 | `waitlist_joined` | `joinWaitlist`, the marketing site's server action (not in this tree), once per new address (a repeat sign-up updates the row and sends nothing) | `heard_from`, `utm_source`, `from_path`, `has_site` |
 
-Every event with a workspace also has `workspace_id`. A new event gets a name in `AnalyticsEvent` and a row here. A hosted service's billing can send events of its own, named in `AnalyticsEvent` and described with that billing code. Rank and AI count as set up when their first keywords or prompts are added, because the checks after that run on a schedule from the worker, which has no signed-in user.
+`app` is an id from the fixed list in `src/lib/auth/connecting-app.ts`, never the name an app gave itself or its address; add an app there. Every event with a workspace also has `workspace_id`. A new event gets a name in `AnalyticsEvent` and a row here. A hosted service's billing can send events of its own, named in `AnalyticsEvent` and described with that billing code. Rank and AI count as set up when their first keywords or prompts are added, because the checks after that run on a schedule from the worker, which has no signed-in user.
 
 ## AI agents (MCP)
 

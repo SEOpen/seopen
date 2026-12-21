@@ -4,6 +4,7 @@ import { verifyJwsAccessToken } from "better-auth/oauth2";
 import { db } from "@/db";
 import { oauthAccessTokens, oauthClients, oauthConnections, oauthConsents, oauthRefreshTokens, users, verifications, workspaceMembers, workspaces } from "@/db/schema";
 import { auth, authBaseUrl } from "@/lib/auth";
+import { connectingApp, type ConnectingApp } from "@/lib/auth/connecting-app";
 import { MCP_SCOPES, mcpResource, OAUTH_SCOPES, oauthIssuer, WORKSPACE_CLAIM, workspaceOfUser } from "@/lib/auth/oauth";
 import { LOOPBACK_HOSTS } from "@/lib/auth/oauth-grants";
 import type { WorkspaceScope } from "@/lib/workspace";
@@ -108,6 +109,8 @@ export type ConsentRequest = {
   clientId: string;
   /** What the app calls itself. It chose this name, so the page also shows where it sends you back. */
   name: string | null;
+  /** Which app it is, from a fixed list, for analytics only. */
+  app: ConnectingApp;
   /** The host the browser goes back to with the code. */
   redirectHost: string;
   /** For an app known by its client ID metadata document, the host serving that document. */
@@ -142,6 +145,7 @@ export async function readConsentRequest(search: URLSearchParams): Promise<Conse
   return {
     clientId,
     name: client.name,
+    app: connectingApp(redirectUri, client.name),
     redirectHost: hostOf(redirectUri),
     metadataHost: client.discovery ? hostOf(clientId) : null,
     scopes: OAUTH_SCOPES.filter((s) => asked.has(s)),

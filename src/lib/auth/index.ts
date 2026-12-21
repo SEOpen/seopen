@@ -25,6 +25,7 @@ import { resetPasswordMessage } from "@/lib/email";
 import { CLIENT_IP_HEADER } from "@/lib/web/client-ip";
 import { signup } from "@/public-signup/server";
 import { authBaseUrl } from "./base-url";
+import { trackConnectAnswer } from "./connecting-app";
 import { RESET_PASSWORD_PATH, resetPageLink, revokeResetLinks } from "./reset-links";
 import { revokeAgentAccess } from "./revoke-agents";
 import { noLoginPlugin } from "./no-login-plugin";
@@ -184,6 +185,12 @@ export const auth = betterAuth({
     // connected apps and unused reset links too, as a reset does (onPasswordReset).
     // Only after the change went through: a wrong current password changes nothing.
     after: createAuthMiddleware(async (ctx) => {
+      // Allow or Cancel on the consent page (./connecting-app.ts). It only counts the answer.
+      if (ctx.path === "/oauth2/consent") {
+        const answeredBy = ctx.context.session?.user.id;
+        if (answeredBy) await trackConnectAnswer(answeredBy, ctx.body, ctx.context.returned);
+        return;
+      }
       if (ctx.path !== "/change-password") return;
       if (ctx.context.returned instanceof APIError) return;
       const userId = ctx.context.session?.user.id;

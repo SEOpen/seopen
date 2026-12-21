@@ -1,6 +1,7 @@
 import type { BetterAuthOptions } from "better-auth";
 import type { DBFieldAttribute } from "better-auth/db";
 import type { ReactNode } from "react";
+import type { ConnectingApp } from "@/lib/auth/connecting-app";
 
 /**
  * Whether strangers can make their own accounts. This repo has no public sign-up: accounts are made
@@ -43,8 +44,8 @@ export interface PublicSignup {
 export interface PublicSignupPage {
   /** Extra messages for the sign-in page's `?error=` codes. */
   signInErrors(): Record<string, string>;
-  /** The line under the sign-in form. */
-  SignInFooter(): ReactNode;
+  /** The line under the sign-in form. `app` is the app that sent the person here to connect it, if one did. */
+  SignInFooter(props: { app: ConnectingApp | null }): ReactNode;
 }
 
 /**
